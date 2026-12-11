@@ -4,10 +4,10 @@
 const API = "api";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const num = (v, d = 0) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }));
-const usd = (v) => (v == null ? "–" : "$" + num(Math.round(v)));
-const pct = (v, d = 0) => (v == null ? "–" : num(v * 100, d) + "%");
-const day = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "–");
+const num = (v, d = 0) => (v == null || isNaN(v) ? "\u2013" : Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }));
+const usd = (v) => (v == null ? "\u2013" : "$" + num(Math.round(v)));
+const pct = (v, d = 0) => (v == null ? "\u2013" : num(v * 100, d) + "%");
+const day = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "\u2013");
 
 let OV = null;          // overview from the API
 let LAST = null;        // last what-if result
@@ -36,7 +36,7 @@ function tiles(s, base) {
     const x = s[k] - base[k];
     if (Math.abs(x) < 0.05) return `<span class="delta muted">no change</span>`;
     const better = good === "up" ? x > 0 : x < 0;
-    return `<span class="delta ${better ? "good" : "worse"}">${x > 0 ? "+" : "−"}${fmt(Math.abs(x))}</span>`;
+    return `<span class="delta ${better ? "good" : "worse"}">${x > 0 ? "+" : "\u2212"}${fmt(Math.abs(x))}</span>`;
   };
   const items = [
     ["Store orders on time", num(s.onTimePct, 1) + "%", `${num(s.lateOrdersExpected, 1)} of ${s.openOrders} open orders late`, d("onTimePct", "up", (v) => num(v, 1) + " pts"), s.onTimePct < 85],
@@ -62,8 +62,8 @@ function plan(opts) {
         <div class="nums">
           <span>Protects <b class="good">${usd(o.protected)}</b></span>
           <span>Costs <b>${usd(o.cost)}</b></span>
-          <span>Late store orders <b class="${o.lateOrdersAvoided >= 0 ? "good" : "worse"}">${o.lateOrdersAvoided >= 0 ? "−" : "+"}${num(Math.abs(o.lateOrdersAvoided), 1)}</b></span>
-          <span>Write-off <b class="${o.wasteAvoided >= 0 ? "good" : "worse"}">${o.wasteAvoided >= 0 ? "−" : "+"}${usd(Math.abs(o.wasteAvoided))}</b></span>
+          <span>Late store orders <b class="${o.lateOrdersAvoided >= 0 ? "good" : "worse"}">${o.lateOrdersAvoided >= 0 ? "\u2212" : "+"}${num(Math.abs(o.lateOrdersAvoided), 1)}</b></span>
+          <span>Write-off <b class="${o.wasteAvoided >= 0 ? "good" : "worse"}">${o.wasteAvoided >= 0 ? "\u2212" : "+"}${usd(Math.abs(o.wasteAvoided))}</b></span>
         </div>
       </div>
       <button class="btn small ghost" type="button" data-try="${i}">Try it</button>
@@ -99,7 +99,7 @@ function buildLevers() {
       <span>${i.kind === "shipment" ? "In transit" : "PO"} ${esc(i.ref.slice(0, 8))}, ${num(i.qty)} units, due ${day(i.due)}<small>${esc(i.supplierName)}</small></span></label>`).join("")).join("") ||
     `<p class="muted small">No part is at risk of running short.</p>`;
   const sel = $("#eo-part");
-  sel.innerHTML = `<option value="">Part…</option>` + Object.entries(OV.partNames).map(([p, n]) => `<option value="${p}">${esc(n)}</option>`).join("");
+  sel.innerHTML = `<option value="">Part\u2026</option>` + Object.entries(OV.partNames).map(([p, n]) => `<option value="${p}">${esc(n)}</option>`).join("");
   const fp = $("#fan-part");
   const worst = [...OV.parts].sort((a, b) => b.basketsShort - a.basketsShort)[0];
   fp.innerHTML = Object.entries(OV.partNames).map(([p, n]) => `<option value="${p}" ${worst && worst.part === p ? "selected" : ""}>${esc(n)}</option>`).join("");
@@ -159,7 +159,7 @@ function setLevers(sc) {
 }
 
 function resetLevers() {
-  $("#levers").reset();
+  HTMLFormElement.prototype.reset.call($("#levers"));
   document.querySelectorAll("[data-supplier]").forEach((i) => { $(`#sd-${i.dataset.supplier}-out`).textContent = "+0 d"; });
   $("#demand-out").textContent = "100%";
 }
@@ -168,7 +168,7 @@ function resetLevers() {
 async function run(scenario, note) {
   const btn = $("#run");
   btn.disabled = true;
-  btn.textContent = "Simulating…";
+  btn.textContent = "Simulating\u2026";
   $(".results").classList.add("busy");
   $("#scenario-note").textContent = note || "";
   try {
@@ -192,7 +192,7 @@ function deltas(r) {
   const d = r.delta, s = r.summary;
   const chip = (label, value, change, goodWhenNeg, fmt) => {
     const c = Math.abs(change) < 0.05 ? `<span class="c muted">no change</span>` :
-      `<span class="c ${(change < 0) === goodWhenNeg ? "good" : "worse"}">${change > 0 ? "+" : "−"}${fmt(Math.abs(change))} vs doing nothing</span>`;
+      `<span class="c ${(change < 0) === goodWhenNeg ? "good" : "worse"}">${change > 0 ? "+" : "\u2212"}${fmt(Math.abs(change))} vs doing nothing</span>`;
     return `<div class="d"><div class="l">${label}</div><div class="v">${value}</div>${c}</div>`;
   };
   $("#deltas").innerHTML = [
@@ -241,10 +241,10 @@ function partsTable(parts, baseParts) {
   $("#parts").innerHTML = `<thead><tr><th>Part</th><th class="num">On hand</th><th>Chance short</th><th class="num">First short</th><th class="num">Baskets short</th><th class="num">Write-off</th></tr></thead><tbody>` +
     rows.map((p) => {
       const b = bp[p.part];
-      const ch = b && Math.abs(b.basketsShort - p.basketsShort) >= 1 ? ` <small class="${p.basketsShort < b.basketsShort ? "good" : "worse"}">(${p.basketsShort < b.basketsShort ? "−" : "+"}${num(Math.abs(p.basketsShort - b.basketsShort))})</small>` : "";
+      const ch = b && Math.abs(b.basketsShort - p.basketsShort) >= 1 ? ` <small class="${p.basketsShort < b.basketsShort ? "good" : "worse"}">(${p.basketsShort < b.basketsShort ? "\u2212" : "+"}${num(Math.abs(p.basketsShort - b.basketsShort))})</small>` : "";
       return `<tr class="click" data-part="${p.part}"><td>${esc(p.name)}</td><td class="num">${num(p.onHand)}</td>
         <td><div class="bar"><i style="width:${Math.round(p.pShort * 100)}%"></i></div><small>${pct(p.pShort)}</small></td>
-        <td class="num">${p.firstShortP50 ? day(p.firstShortP50) : "–"}</td><td class="num">${num(p.basketsShort)}${ch}</td><td class="num">${usd(p.wasteValue)}</td></tr>`;
+        <td class="num">${p.firstShortP50 ? day(p.firstShortP50) : "\u2013"}</td><td class="num">${num(p.basketsShort)}${ch}</td><td class="num">${usd(p.wasteValue)}</td></tr>`;
     }).join("") + "</tbody>";
   $("#parts").querySelectorAll("tr[data-part]").forEach((tr) => tr.addEventListener("click", () => { $("#fan-part").value = tr.dataset.part; drawFan(); }));
 }
@@ -253,7 +253,7 @@ function ordersTable(orders) {
   $("#orders").innerHTML = `<thead><tr><th>Store</th><th>Order</th><th class="num">Due</th><th class="num">Value</th><th>Chance late</th><th class="num">Exp. days late</th><th>Blocked by</th></tr></thead><tbody>` +
     orders.slice(0, 25).map((o) => `<tr><td>${esc(o.storeName)}</td><td><code>${esc(o.id.slice(0, 8))}</code></td><td class="num">${day(o.due)}</td>
       <td class="num">${usd(o.value)}</td><td><span class="pill ${o.pLate >= 0.5 ? "High" : o.pLate >= 0.2 ? "Watch" : "Low"}">${pct(o.pLate)}</span></td>
-      <td class="num">${num(o.expDaysLate, 1)}</td><td>${esc((o.blockedBy || []).map((p) => OV.partNames[p] || p).join(", ")) || "–"}</td></tr>`).join("") + "</tbody>";
+      <td class="num">${num(o.expDaysLate, 1)}</td><td>${esc((o.blockedBy || []).map((p) => OV.partNames[p] || p).join(", ")) || "\u2013"}</td></tr>`).join("") + "</tbody>";
 }
 
 function dampStrip() {
@@ -281,19 +281,19 @@ function issues(list) {
     const a = i.analysis;
     const sc = a && a.scenarios && a.scenarios.length ? `<table class="grid"><thead><tr><th>#</th><th>Option (SCO action scenario)</th><th class="num">Cost impact</th><th class="num">Time impact</th><th class="num">Feasibility</th></tr></thead><tbody>` +
       a.scenarios.map((s) => `<tr class="${s.recommended ? "rec" : ""}"><td>${esc(s.option)}</td><td>${esc(s.name)}${s.recommended ? " <b class=\"good\">recommended</b>" : ""}</td>
-        <td class="num ${s.costImpact < 0 ? "good" : ""}">${s.costImpact < 0 ? "−" : ""}${usd(Math.abs(s.costImpact))}</td><td class="num">${num(s.timeImpact, 1)} d</td><td class="num">${s.feasibility}/5</td></tr>`).join("") + "</tbody></table>" : "";
-    const status = a ? `SCO analysis: <b>${esc(a.status)}</b>${a.statusMessage ? " · " + esc(a.statusMessage) : ""}` : "Waiting for SCO's issue analysis";
+        <td class="num ${s.costImpact < 0 ? "good" : ""}">${s.costImpact < 0 ? "\u2212" : ""}${usd(Math.abs(s.costImpact))}</td><td class="num">${num(s.timeImpact, 1)} d</td><td class="num">${s.feasibility}/5</td></tr>`).join("") + "</tbody></table>" : "";
+    const status = a ? `SCO analysis: <b>${esc(a.status)}</b>${a.statusMessage ? " \u00b7 " + esc(a.statusMessage) : ""}` : "Waiting for SCO's issue analysis";
     return `<div class="issue" data-uid="${esc(i.uid)}">
-      <div class="ih"><span class="cat">${esc(i.category)} · severity ${i.severity}</span>
+      <div class="ih"><span class="cat">${esc(i.category)} \u00b7 severity ${i.severity}</span>
         <span class="ib"><button class="btn small" type="button" data-analyze="${esc(i.uid)}">Analyze in SCO</button><button class="btn small ghost" type="button" data-close="${esc(i.uid)}">Close</button></span></div>
       <div class="desc">${esc(i.description)}</div>
-      <div class="meta"><code>${esc(i.uid)}</code> · ${esc(i.impactedType)} ${esc(i.impactedId)} · ${status}</div>
+      <div class="meta"><code>${esc(i.uid)}</code> \u00b7 ${esc(i.impactedType)} ${esc(i.impactedId)} \u00b7 ${status}</div>
       ${a && a.rootCause ? `<div class="rc">${esc(a.rootCause)}</div>` : ""}
       ${sc}
     </div>`;
   }).join("");
   el.querySelectorAll("[data-analyze]").forEach((b) => b.addEventListener("click", async () => {
-    b.disabled = true; b.textContent = "Analyzing…";
+    b.disabled = true; b.textContent = "Analyzing\u2026";
     try { await api(`/issues/${encodeURIComponent(b.dataset.analyze)}/analyze`, { method: "POST", body: "{}" }); toast("SCO analysis updated"); await loadIssues(); }
     catch (e) { toast("Analysis failed: " + e.message, 5000); b.disabled = false; b.textContent = "Analyze in SCO"; }
   }));
@@ -313,7 +313,7 @@ async function load() {
   OV = await api("/overview");
   $("#asof").textContent = day(OV.asOf) + ", " + OV.asOf.slice(0, 4);
   $("#horizon").textContent = day(OV.horizonEnd);
-  $("#runs").textContent = OV.summary ? `${OV.summary.runs} simulated futures, refreshed ${OV.refreshed || "–"}.` : "";
+  $("#runs").textContent = OV.summary ? `${OV.summary.runs} simulated futures, refreshed ${OV.refreshed || "\u2013"}.` : "";
   if (!OV.summary) { toast("No baseline yet: press Refresh forecast", 6000); return; }
   tiles(OV.summary);
   plan(OV.plan);
@@ -326,10 +326,10 @@ async function load() {
 }
 
 $("#levers").addEventListener("submit", (e) => { e.preventDefault(); run(readLevers(), "Your levers."); });
-$("#reset").addEventListener("click", () => { resetLevers(); LAST = null; $("#deltas").innerHTML = `<p class="muted">Levers reset.</p>`; tiles(OV.summary); partsTable(OV.parts); drawFan(); $("#scenario-note").textContent = ""; });
+$("#reset-levers").addEventListener("click", () => { resetLevers(); LAST = null; $("#deltas").innerHTML = `<p class="muted">Levers reset.</p>`; tiles(OV.summary); partsTable(OV.parts); drawFan(); $("#scenario-note").textContent = ""; });
 $("#refresh").addEventListener("click", async () => {
   const b = $("#refresh");
-  b.disabled = true; b.textContent = "Refreshing (about 30 s)…";
+  b.disabled = true; b.textContent = "Refreshing (about 30 s)\u2026";
   try { await api("/refresh", { method: "POST", body: "{}" }); LAST = null; await load(); toast("Forecast, baseline and issues refreshed"); }
   catch (e) { toast("Refresh failed: " + e.message, 5000); }
   finally { b.disabled = false; b.textContent = "Refresh forecast"; }

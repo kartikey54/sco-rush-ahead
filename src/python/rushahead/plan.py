@@ -96,7 +96,7 @@ def options_for_part(snap, base, part, runs, seed, stats=None, limit=3):
             arrive = max(earliest, target)
             unit = float(snap["parts"][part].get("unitCost") or 0)
             premium = qty * unit * float(t["emergencyPremiumPct"]) / 100.0
-            title = "Emergency order " + str(qty) + " " + pname + " from " + stats[best]["name"]
+            title = "Emergency order " + format(qty, ",") + " " + pname + " from " + stats[best]["name"]
             detail = ("Most reliable supplier of this part (" + str(stats[best]["onTimePct"]) + "% on time). Planned to arrive by "
                       + sim.o2d(arrive) + " (" + str(t["emergencyLeadDays"]) + " days lead + 80th-percentile slip). Cost shown is the "
                       + str(int(t["emergencyPremiumPct"])) + "% rush premium on $" + str(round(qty * unit)) + " of stock.")
