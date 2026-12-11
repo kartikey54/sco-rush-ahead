@@ -3,8 +3,8 @@
 /// 1. contest snapshot into SC_Data (downloaded from sc-developer-contest-setup; skipped if loaded)
 /// 2. Rush Ahead dataset into RushAhead_Data
 /// 3. web apps /rushahead (page) and /rushahead/api (REST)
-/// 4. SCO production: the what-if advisor process and the 6-hourly refresh service
-/// 5. first refresh: humidity forecast, baseline simulation, cubes, SCO issues
+/// 4. first refresh: humidity forecast, baseline simulation, cubes, SCO issues
+/// 5. SCO production: the what-if advisor process and the 6-hourly refresh service
 /// 6. Business KPIs registered with SCO
 Class RushAhead.Setup.Installer
 {
@@ -43,16 +43,18 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         write:'s "    ", $system.Status.GetErrorText(s), !
         set:'s sc = $system.Status.AppendStatus(sc, s)
 
-        write "4/6 production items", !
-        set s = ..AddProductionItems()
-        write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
-
-        write "5/6 refresh (weather, baseline simulation, cubes, issues)", !
+        write "4/6 refresh (weather, baseline simulation, cubes, issues)", !
         set r = ##class(RushAhead.Sim.Engine).Refresh(liveWeather)
+        if r.skipped '= "" { write "    ", r.skipped, ! } else {
         write "    weather: ", r.weather.%ToJSON(), !
         write "    baseline: run ", r.baseline.runId, " in ", r.baseline.seconds, " s: ", r.baseline.summary.%ToJSON(), !
         write "    cubes: ", r."cube_RAOrderRisk", " / ", r."cube_RAPartRisk", !
         write "    issues: ", r.issues.%Size(), !
+        }
+
+        write "5/6 production items", !
+        set s = ..AddProductionItems()
+        write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
 
         write "6/6 KPIs: ", ##class(RushAhead.Setup.KPIs).Install().%ToJSON(), !
         write "Done. Open http://localhost:52780/rushahead/index.html (Docker) or http://<host>:<port>/rushahead/index.html", !

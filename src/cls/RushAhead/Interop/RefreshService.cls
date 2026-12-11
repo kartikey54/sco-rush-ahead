@@ -15,7 +15,8 @@ Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %Registered
 {
     set sc = $$$OK
     try {
-        set r = ##class(RushAhead.Sim.Engine).Refresh(..LiveWeather)
+        // the adapter also fires when the production starts: skip if the last refresh is recent
+        set r = ##class(RushAhead.Sim.Engine).Refresh(..LiveWeather, 1800)
         $$$LOGINFO("Rush Ahead refresh: "_$extract(r.%ToJSON(), 1, 1000))
     } catch ex {
         set sc = ex.AsStatus()

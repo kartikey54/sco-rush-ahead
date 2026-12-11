@@ -24,6 +24,8 @@ Method TestOwnDatasetLoaded()
 
 Method TestBaselineStored()
 {
+    // wait for a refresh that may be running (the production service), read a stable state
+    lock +^RushAhead("refresh"):180
     set runId = $get(^RushAhead("baseline"))
     do $$$AssertTrue(runId '= "", "baseline run recorded")
     set run = ##class(RushAhead.Data.Run).%OpenId(runId)
@@ -35,6 +37,7 @@ Method TestBaselineStored()
     do $$$AssertEquals(n, 504, "one risk row per open order")
     &sql(SELECT COUNT(*) INTO :n FROM RushAhead_Data.PartRisk WHERE RunId = :runId)
     do $$$AssertEquals(n, 16, "one risk row per part")
+    lock -^RushAhead("refresh")
 }
 
 Method TestCubesAndKPIs()

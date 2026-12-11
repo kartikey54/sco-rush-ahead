@@ -248,18 +248,33 @@ return irisglue.dumps(out)
 }
 
 /// Everything at once: weather, baseline, cubes, SCO issues. Called by the installer,
-/// by the production service every 6 hours and by POST /api/refresh.
-ClassMethod Refresh(live As %Boolean = 1) As %DynamicObject
+/// by the production service every 6 hours and by POST /api/refresh. One at a time:
+/// a second caller waits up to 2 minutes for the running refresh, then returns.
+/// minAgeSeconds > 0 skips the refresh when the last one is newer than that.
+ClassMethod Refresh(live As %Boolean = 1, minAgeSeconds As %Integer = 0) As %DynamicObject
 {
+    lock +^RushAhead("refresh"):120
+    else  quit {"skipped": "another refresh is running"}
     set out = {}
-    set out.weather = {}.%FromJSON(..IngestWeather(live))
-    set out.baseline = {}.%FromJSON(..RunBaseline())
-    for cube = "RAOrderRisk", "RAPartRisk" {
-        set sc = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
-        do out.%Set("cube_"_cube, $select(sc: "ok", 1: $system.Status.GetErrorText(sc)))
+    try {
+        set last = $get(^RushAhead("refreshed"))
+        if (minAgeSeconds > 0) && (last '= "") && ($system.SQL.Functions.DATEDIFF("s", last, $zdatetime($horolog, 3)) < minAgeSeconds) {
+            set out.skipped = "refreshed at "_last
+        } else {
+            set out.weather = {}.%FromJSON(..IngestWeather(live))
+            set out.baseline = {}.%FromJSON(..RunBaseline())
+            for cube = "RAOrderRisk", "RAPartRisk" {
+                set sc = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
+                do out.%Set("cube_"_cube, $select(sc: "ok", 1: $system.Status.GetErrorText(sc)))
+            }
+            set out.issues = ##class(RushAhead.Issues).Raise()
+            set ^RushAhead("refreshed") = $zdatetime($horolog, 3)
+        }
+    } catch ex {
+        lock -^RushAhead("refresh")
+        throw ex
     }
-    set out.issues = ##class(RushAhead.Issues).Raise()
-    set ^RushAhead("refreshed") = $zdatetime($horolog, 3)
+    lock -^RushAhead("refresh")
     quit out
 }
 
