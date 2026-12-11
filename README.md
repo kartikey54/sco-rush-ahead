@@ -27,7 +27,7 @@ cd sco-rush-ahead
 docker compose up -d --build
 ```
 
-The build starts from `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`, installs IPM, then installs this module with IPM, which downloads and loads the CrunchCo snapshot into the SCO data model, loads the Rush Ahead dataset, adds the advisor process and the refresh service to the SCO production, pulls the humidity forecast, runs the baseline simulation (200 runs), builds two cubes, raises the SCO issues, registers four Business KPIs and runs the unit tests. The first build takes about 5 minutes.
+The build starts from `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`, installs IPM, then installs this module with IPM, which downloads and loads the CrunchCo snapshot into the SCO data model, loads the Rush Ahead dataset, adds the advisor process and the refresh service to the SCO production, pulls the humidity forecast, runs the baseline simulation (200 runs), builds two cubes, raises the SCO issues, registers four Business KPIs and runs the unit tests. The first build takes about 5 minutes. If the dataset download fails or no baseline is produced, the build stops with the reason.
 
 Then open:
 
@@ -39,7 +39,7 @@ Then open:
 | IRIS BI dashboard | http://localhost:52780/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS) |
 | Management Portal | http://localhost:52780/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC (SuperUser / SYS) |
 
-Ports 52780 (web) and 1980 (superserver) are used so Rush Ahead can run next to another SCO container on the default 52773. Stop with `docker compose down`.
+Ports 52780 (web) and 1980 (superserver) are used so Rush Ahead can run next to another SCO container on the default 52773; both are bound to 127.0.0.1. The page and API are open without a login (demo); the Management Portal needs SuperUser / SYS. Stop with `docker compose down`.
 
 Run the unit tests (17 IRIS tests, 70 assertions):
 
@@ -54,6 +54,8 @@ python3 scripts/fetch_dataset.py
 python3 -m unittest discover -s tests/python -v
 ```
 
+(11 tests: first-expiring-first and the 21-day rule on a hand-checkable warehouse, late deliveries, humidity zones, repeatability, and that expediting a part nobody is short of changes nothing.)
+
 ## Install with IPM into an existing SCO instance
 
 ```objectscript
@@ -61,11 +63,21 @@ zn "SC"
 zpm "install sco-rush-ahead"
 ```
 
-If the contest data is already in `SC_Data` (for example loaded by the contest's setup script), it is used as it is; otherwise the installer downloads and loads it. To check that the install worked: `zpm "list"` shows `sco-rush-ahead`, the install log ends with `Done. Open .../rushahead/index.html`, and `http://<host>:<port>/rushahead/api/health` returns `{"ok":1,...}` with 504 order-risk rows. To install from a clone instead of the registry: `zpm "load /path/to/sco-rush-ahead -v"`.
+`zpm "install"` works once the package is published to the IPM registry (with this Open Exchange release); until then, or to install from a clone: `zpm "load /path/to/sco-rush-ahead -v"`. If the contest data is already in `SC_Data` (for example loaded by the contest's setup script), it is used as it is; otherwise the installer downloads and loads it. To check that the install worked: `zpm "list"` shows `sco-rush-ahead`, the install log ends with `Done. Open .../rushahead/index.html`, and `http://<host>:<port>/rushahead/api/health` returns `{"ok":1,...}` with 504 order-risk rows.
 
 ## A Monday morning walk-through
 
-NUMBERS_WALKTHROUGH
+1. **Open the page.** If nothing changes (200 simulated futures): 76.4% of the 504 open store orders ship on time, $13,564 of store-order value is at risk, about 3,700 forecast baskets are lost ($190,000 of revenue), and three parts run short: Dark Chocolate Santas and Candy Canes from today, Butter Sugar Cookies from Jan 1.
+2. **Read "Do these first".** A dehumidifier in Aisle A (north wall) for $600 protects about $98,000: the forecast puts that aisle over its 65% limit for 213 hours, and the cookies stored there would lose shelf life. An emergency order of 8,550 Dark Chocolate Santas from Cocoa Ridge Chocolatiers (the supplier most often on time, 67%) costs about $6,900 of rush premium and protects about $60,000. Agreeing a 14-day minimum shelf life with stores saves about $48,000 of write-off. Expediting single shipments barely matters: suppliers rarely slip more than two days.
+3. **Press "Try it"** on the emergency order. Sixty futures run in about a second: 30 fewer late store orders, and the chocolate stock chart no longer hits zero. Then pull your own levers: a supplier three days slower, 120% demand, a wetter week.
+4. **Check "Raised in SCO before it happens".** Eight SCO issues were opened by the simulation (three predicted stockouts, three predicted write-offs, two damp spells). Each was analysed by SCO's issue analysis with the Rush Ahead advisor: the Santas issue shows option 0 "do nothing", four priced options, and option 1 (the emergency order) recommended.
+5. **Print the Monday briefing** for the floor: headline numbers, the top actions, then the IRIS BI dashboard's five widgets.
+
+![What-if](docs/media/whatif.png)
+
+![SCO issues with action scenarios](docs/media/issues.png)
+
+**Reading the numbers.** "Protects" adds the value of store orders no longer late, forecast revenue no longer lost and stock no longer written off; "Costs" is only the extra money the action takes (fee, rush premium, labour), not the stock you would buy anyway. Most of the large write-off figure is snapshot stock that the contest data dates to expire before late February, so the 21-day rule writes it off whatever Sam does ($342,000 of it is already too short-dated on Dec 11); some packaging lots in the snapshot carry expiry dates too, and the model honours them.
 
 ## How it works
 
@@ -103,7 +115,7 @@ The baseline uses 200 runs; options and what-ifs use 60 runs with the **same ran
 ### SCO integration
 
 - **Data model.** Everything is read from `SC_Data` (Product, BOM, ProductInventory, PurchaseOrder(Line), SupplyShipment(Line), SalesOrder(Line), SalesShipmentLine, DemandPlan, Supplier, Customer, Location).
-- **Issue Management and issue analysis.** `RushAhead.Issues` raises `Predicted stockout` (Product), `Predicted write-off` (ProductInventory) and `Damp spell ahead` (Location) issues with `processName = RushAhead.WhatIfAdvisor`. SCO's master task queues an analysis for each, SCO's "Run Issue Analysis" router sends `SC.Core.BP.Message.IssueAnalysisRequest` to the advisor, and the advisor writes `SC.Core.Data.Internal.ActionScenario` rows (option 0 is "do nothing") plus root cause, impact analysis and the recommendation into `SC.Core.Data.Internal.IssueAnalysis`. "Analyze in SCO" on the page calls SCO's own `RunIssueAnalysis`.
+- **Issue Management and issue analysis.** `RushAhead.Issues` raises `Predicted stockout` (Product), `Predicted write-off` (ProductInventory) and `Damp spell ahead` (Location) issues with `processName = RushAhead.WhatIfAdvisor`. SCO's master task queues an analysis for each, SCO's "Run Issue Analysis" router sends `SC.Core.BP.Message.IssueAnalysisRequest` to the advisor, and the advisor writes `SC.Core.Data.Internal.ActionScenario` rows (option 0 is "do nothing") plus root cause, impact analysis and the recommendation into `SC.Core.Data.Internal.IssueAnalysis`. "Analyze in SCO" on the page queues a new analysis row for SCO's "Queue Issue Analysis" service, the same path the master task uses (and runs the advisor directly on that row if SCO has not picked it up within 8 seconds).
   - `costImpact` = what the option costs minus the value it protects, USD (negative = Sam comes out ahead)
   - `timeImpact` = change in store-order days late to Jan 31 (negative = fewer days late)
   - `feasibility` = 1 (needs other people to agree) to 5 (Sam can do it today)
@@ -140,7 +152,7 @@ The baseline uses 200 runs; options and what-ifs use 60 runs with the **same ran
 
 Scenario levers: `supplierDelay` `{"SUP-0001": 3}`, `expedite` `[inbound id]`, `extraSupply` `[{"part","qty","arrive"}]`, `demandPct` `100`, `minLifeDays` `21`, `moveZones` `{"Z-A": "Z-B"}`, `dehumidify` `["Z-A"]`, `weather` `forecast | storm | dry`.
 
-Example: `curl -s -X POST localhost:52780/rushahead/api/whatif -H 'Content-Type: application/json' -d '{"scenario":{"supplierDelay":{"SUP-0001":5}}}'`
+Every POST needs the header `X-Rush-Ahead: 1` (the page sends it; it stops other web pages from driving the API). Example: `curl -s -X POST localhost:52780/rushahead/api/whatif -H 'X-Rush-Ahead: 1' -H 'Content-Type: application/json' -d '{"scenario":{"supplierDelay":{"SUP-0001":5}}}'`
 
 ## Printing any IRIS BI dashboard to PDF (Ideas Portal DPI-I-282)
 

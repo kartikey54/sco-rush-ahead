@@ -30,7 +30,9 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         &sql(SELECT COUNT(*) INTO :n FROM SC_Data.SalesOrder)
         if n < 100 {
             set dir = appDir_"cache/dataset/"
-            write ##class(RushAhead.Setup.Loader).Download(dir), !, "    "
+            set dl = {}.%FromJSON(##class(RushAhead.Setup.Loader).Download(dir))
+            write dl.%ToJSON(), !, "    "
+            if dl.failed.%Size() { $$$ThrowStatus($$$ERROR($$$GeneralError, "dataset download failed: "_dl.failed.%ToJSON())) }
             write ##class(RushAhead.Setup.Loader).LoadContest(dir), !
         } else {
             write "already in SC_Data (", n, " sales orders), not reloaded", !
@@ -57,6 +59,8 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
 
         write "6/6 KPIs: ", ##class(RushAhead.Setup.KPIs).Install().%ToJSON(), !
+        &sql(SELECT COUNT(*) INTO :rows FROM RushAhead_Data.OrderRisk)
+        if rows = 0 { $$$ThrowStatus($$$ERROR($$$GeneralError, "no baseline was produced (0 order-risk rows)")) }
         write "Done. Open http://localhost:52780/rushahead/index.html (Docker) or http://<host>:<port>/rushahead/index.html", !
     } catch ex {
         set sc = ex.AsStatus()
@@ -74,7 +78,7 @@ ClassMethod WebApps(webDir As %String) As %Status
     new $namespace
     set $namespace = "%SYS"
     set sc = $$$OK
-    set resources = "%DB_"_ns_":RW,%DB_IRISLIB:R,%DB_IRISSYS:R,%DeepSee_Portal:U,%DeepSee_Analyzer:U,%Development:U,%Ens_Portal:U"
+    set resources = "%DB_"_ns_":RW,%DB_IRISLIB:R,%DeepSee_Portal:U,%DeepSee_Analyzer:U"
     if '##class(Security.Roles).Exists(..#ROLE) {
         set sc = ##class(Security.Roles).Create(..#ROLE, "Rush Ahead page and API", resources)
     } else {

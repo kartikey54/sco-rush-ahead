@@ -6,7 +6,7 @@ Parameter CONTENTTYPE = "application/json";
 
 Parameter CHARSET = "utf-8";
 
-Parameter HandleCorsRequest = 1;
+Parameter HandleCorsRequest = 0;
 
 XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
@@ -21,6 +21,19 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/refresh" Method="POST" Call="Refresh"/>
   <Route Url="/report.pdf" Method="GET" Call="Report"/>
 </Routes>
+}
+
+/// Every POST must carry the header "X-Rush-Ahead: 1" (the page sends it). A plain HTML form
+/// or a cross-site text/plain POST cannot set a custom header, so other sites cannot drive it.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    if (pMethod = "POST") && (%request.GetCgiEnv("HTTP_X_RUSH_AHEAD") = "") {
+        set pContinue = 0
+        set %response.Status = "403 Forbidden"
+        set %response.ContentType = "application/json"
+        write {"error": "POST requests need the header X-Rush-Ahead: 1"}.%ToJSON()
+    }
+    quit $$$OK
 }
 
 ClassMethod Health() As %Status
@@ -47,7 +60,7 @@ ClassMethod WhatIf() As %Status
     set body = ..Body()
     set scenario = $select($isobject(body.scenario): body.scenario.%ToJSON(), 1: "{}")
     set runs = $select(body.runs > 0: body.runs, 1: ##class(RushAhead.Config).#WHATIFRUNS)
-    set out = ##class(RushAhead.Sim.Engine).WhatIf(scenario, runs)
+    set out = ##class(RushAhead.Sim.Engine).WhatIf(scenario, runs, 0)
     do ..WriteLong(out)
     quit $$$OK
 }
@@ -69,22 +82,20 @@ ClassMethod Issues() As %Status
 ClassMethod Analyze(uid As %String) As %Status
 {
     set r = ##class(RushAhead.Issues).Analyze(uid)
-    // SCO queues the analysis for its router; wait briefly for the advisor to finish
-    &sql(SELECT ID INTO :issueId FROM SC_Data.Issue WHERE uid = :uid)
-    if SQLCODE '= 0 { set %response.Status = "404 Not Found" write {"error": ("no issue "_uid)}.%ToJSON() quit $$$OK }
-    for i = 1:1:40 {
-        set a = ##class(RushAhead.Issues).LatestAnalysis(issueId)
-        quit:$isobject(a)&&((a.status = "completed") || (a.status = "failed"))
+    if r.error '= "" { set %response.Status = "404 Not Found" write r.%ToJSON() quit $$$OK }
+    // SCO's queue service picks the analysis up within a minute; wait up to 8 s, then run the
+    // advisor directly on the same analysis row (same result, just sooner)
+    set an = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(r.analysisId)
+    for i = 1:1:16 {
+        do an.%Reload()
+        quit:(an.status="completed")||(an.status="failed")
         hang 0.5
     }
-    // not picked up (production stopped?): analyse directly on a new analysis row
-    if '$isobject(a) || ((a.status '= "completed") && (a.status '= "failed")) {
-        set an = $select($isobject(a): ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(a.id), 1: ##class(SC.Core.Data.Internal.IssueAnalysis).%New())
-        set:'$isobject(a) an.issueId = issueId
+    if (an.status '= "completed") && (an.status '= "failed") {
         do ##class(RushAhead.Process.WhatIfAdvisor).Analyze(an, uid, ##class(RushAhead.Config).#PROCESSNAME)
         set r.direct = 1
     }
-    set r.analysis = ##class(RushAhead.Issues).LatestAnalysis(issueId)
+    set r.analysis = ##class(RushAhead.Issues).LatestAnalysis(an.issueId)
     write r.%ToJSON()
     quit $$$OK
 }

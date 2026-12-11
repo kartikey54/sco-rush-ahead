@@ -15,6 +15,10 @@ DEHUMIDIFIER_COST = 600.0          # rent and run one industrial unit to the end
 SHORT_DATE_AGREEMENT_COST = 0.0    # stores accept 14 days of shelf life instead of 21
 
 
+def INDOOR_MAX(draft, outdoor=100.0):
+    return sim.INDOOR_BASE_RH + draft * (outdoor - sim.INDOOR_BASE_RH)
+
+
 def supplier_stats(snap):
     out = {}
     for s, vals in snap["lateness"].items():
@@ -37,12 +41,12 @@ def _benefit(delta):
     return round(-(delta["valueAtRisk"] + delta["forecastLostRevenue"] + delta["wasteValue"]), 2)
 
 
-def evaluate(snap, base, scenario, runs, seed, cost, kind, title, detail, feasibility):
+def evaluate(snap, base, scenario, runs, seed, cost, kind, title, detail, feasibility, short=None):
     alt = sim.simulate(snap, scenario, runs=runs, seed=seed, track_lots=False, keep_daily=False)
     delta = sim.compare(base, alt)
     protected = _benefit(delta)
     return {
-        "kind": kind, "title": title, "detail": detail, "scenario": scenario,
+        "kind": kind, "title": title, "short": (short or title)[:64], "detail": detail, "scenario": scenario,
         "cost": round(cost, 2), "protected": protected, "net": round(protected - cost, 2),
         "lateOrdersAvoided": round(-delta["lateOrdersExpected"], 1),
         "lateOrderDaysSaved": round(-delta["lateOrderDays"], 1),
@@ -69,18 +73,20 @@ def options_for_part(snap, base, part, runs, seed, stats=None, limit=3):
     horizon = sim.d2o(snap["firstShortHorizon"]) if snap.get("firstShortHorizon") else as_of + 21
     first = sim.d2o(prow["firstShortP50"]) if prow.get("firstShortP50") else horizon
     # 1. chase/expedite the inbound lines for this part due soonest (in transit first)
-    cands = [i for i in snap["inbound"] if i["part"] == part and sim.d2o(i["due"]) <= max(first, as_of) + 14]
+    # lines already overdue arrive as soon as possible in every run anyway: nothing to expedite
+    cands = [i for i in snap["inbound"] if i["part"] == part and as_of <= sim.d2o(i["due"]) <= max(first, as_of) + 14]
     cands.sort(key=lambda i: (i["kind"] != "shipment", i["due"]))
     for rec in cands[:limit]:
         st = stats.get(rec["supplier"], {})
         fee = float(terms.get(rec["supplier"], {}).get("expediteFee", 300))
         what = "shipment " + rec["ref"][:8] if rec["kind"] == "shipment" else "PO " + rec["ref"][:8]
-        title = "Expedite " + what + " (" + str(int(rec["qty"])) + " " + pname + ") from " + snap["suppliers"].get(rec["supplier"], rec["supplier"])
+        title = "Expedite " + what + " (" + format(int(rec["qty"]), ",") + " " + pname + ") from " + snap["suppliers"].get(rec["supplier"], rec["supplier"])
+        short = "Expedite " + what + " from " + snap["suppliers"].get(rec["supplier"], rec["supplier"])
         detail = ("Due " + rec["due"] + "; this supplier is on time " + str(st.get("onTimePct", "?")) + "% of the time and "
                   + str(st.get("p80DaysLate", "?")) + " days late at the 80th percentile. Expedite fee $" + str(int(fee)) + ".")
         feas = 4 if rec["kind"] == "shipment" else 3
         out.append(evaluate(snap, base, {"expedite": [rec["id"]]}, runs, seed, fee, "expedite", title,
-                            detail, feas))
+                            detail, feas, short))
     # 2. emergency order from the most reliable supplier that has delivered this part
     if prow.get("unitsShort", 0) > 0:
         sups = list((snap.get("partSuppliers") or {}).get(part, {}).keys()) or list(stats.keys())
@@ -101,7 +107,8 @@ def options_for_part(snap, base, part, runs, seed, stats=None, limit=3):
                       + sim.o2d(arrive) + " (" + str(t["emergencyLeadDays"]) + " days lead + 80th-percentile slip). Cost shown is the "
                       + str(int(t["emergencyPremiumPct"])) + "% rush premium on $" + str(round(qty * unit)) + " of stock.")
             out.append(evaluate(snap, base, {"extraSupply": [{"part": part, "qty": qty, "arrive": sim.o2d(arrive), "supplier": best}]},
-                                runs, seed, premium, "emergency-order", title, detail, 3))
+                                runs, seed, premium, "emergency-order", title, detail, 3,
+                                "Emergency order " + format(qty, ",") + " " + pname))
     return out
 
 
@@ -125,20 +132,24 @@ def options_for_humidity(snap, base, runs, seed):
         out.append(evaluate(snap, base, {"moveZones": {z: safest}}, runs, seed, move_cost, "move-lots",
                             "Move " + str(len(lots)) + " humidity-sensitive lots from " + zname + " to " + zones[safest]["name"],
                             zname + " will be over its " + str(int(zones[z]["rhLimit"])) + "% RH limit for about " + str(hours)
-                            + " hours before the end of January; each damp hour costs cookies and popcorn shelf life. New receipts go there too.",
-                            4))
+                            + " hours before the end of January; each damp hour costs cookies and popcorn shelf life. Cost covers the "
+                            + str(len(lots)) + " lots there now; new receipts are put away in the drier zone too.",
+                            4, "Move sensitive lots out of " + zname))
         out.append(evaluate(snap, base, {"dehumidify": [z]}, runs, seed, DEHUMIDIFIER_COST, "dehumidify",
                             "Run a dehumidifier in " + zname,
                             "Halves how much outdoor humidity reaches " + zname + " (draft factor " + str(zones[z]["draftFactor"]) + " to "
-                            + str(round(zones[z]["draftFactor"] / 2, 2)) + ").", 5))
+                            + str(round(zones[z]["draftFactor"] / 2, 2)) + ")"
+                            + (", which keeps it under its limit in every forecast hour, so it saves as much as moving the lots."
+                               if INDOOR_MAX(zones[z]["draftFactor"] / 2) <= zones[z]["rhLimit"] else "."), 5,
+                            "Dehumidifier in " + zname))
     return out
 
 
 def options_for_waste(snap, base, runs, seed):
     return [evaluate(snap, base, {"minLifeDays": 14}, runs, seed, SHORT_DATE_AGREEMENT_COST, "short-date",
                      "Agree 14-day minimum shelf life with stores (instead of 21)",
-                     "Lots between 14 and 21 days from expiry can still ship, so fewer are written off. Needs each store's agreement.",
-                     2)]
+                     "Lots between 14 and 21 days from expiry can still ship, so fewer are written off (whole warehouse). Needs each store's agreement.",
+                     2, "Agree a 14-day minimum shelf life with stores")]
 
 
 def rush_plan(snap, base=None, runs=60, seed=20261211, top=8):

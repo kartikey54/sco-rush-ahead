@@ -71,7 +71,7 @@ ClassMethod Apply(analysis As SC.Core.Data.Internal.IssueAnalysis, adv As %Dynam
     while it.%GetNext(.i, .o) {
         set s = ##class(SC.Core.Data.Internal.ActionScenario).%New()
         set s.optionNumber = i + 1
-        set s.optionName = $extract(o.title, 1, 64)
+        set s.optionName = $extract($select(o.short '= "": o.short, 1: o.title), 1, 64)
         set s.costImpact = $fnumber(o.cost - o.protected, "", 2)
         set s.timeImpact = $fnumber(- o.lateOrderDaysSaved, "", 1)
         set s.feasibility = o.feasibility

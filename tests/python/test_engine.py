@@ -100,6 +100,13 @@ class ContestData(unittest.TestCase):
         eo = [o for o in opts if o["kind"] == "emergency-order"]
         self.assertTrue(eo and eo[0]["protected"] > 0)
 
+    def test_expediting_an_unneeded_part_changes_nothing(self):
+        line = next(i for i in self.snap["inbound"] if i["part"] == "PART007" and i["due"] >= self.snap["asOf"])
+        alt = sim.simulate(self.snap, {"expedite": [line["id"]]}, runs=40, keep_daily=False)
+        d = sim.compare(self.base, alt)
+        self.assertEqual(d["lateOrdersExpected"], 0)
+        self.assertEqual(d["valueAtRisk"], 0)
+
     def test_slower_suppliers_more_late_orders(self):
         slow = sim.simulate(self.snap, {"supplierDelay": {s: 7 for s in self.snap["suppliers"]}}, runs=40, keep_daily=False)
         self.assertGreater(slow["summary"]["lateOrdersExpected"], self.base["summary"]["lateOrdersExpected"])

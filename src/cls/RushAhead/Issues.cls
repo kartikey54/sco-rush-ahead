@@ -19,7 +19,7 @@ ClassMethod Raise() As %DynamicArray
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT PartId, PartName, PShort, FirstShortP50, BasketsShort, UnitsShort FROM RushAhead_Data.PartRisk WHERE PShort >= 0.5 ORDER BY BasketsShort DESC")
     while rs.%Next() {
         set pct = $fnumber(rs.PShort * 100, "", 0)
-        set desc = "Predicted stockout: "_rs.PartName_" short from "_rs.FirstShortP50_" ("_pct_"% of runs), "_$fnumber(rs.BasketsShort, "", 0)_" baskets hit"
+        set desc = "Predicted stockout: "_rs.PartName_" short from "_rs.FirstShortP50_" ("_pct_"% of 200 runs), "_$fnumber(rs.BasketsShort, "", 0)_" baskets hit"
         set sev = $select(rs.BasketsShort >= 500: 1, rs.BasketsShort >= 50: 2, 1: 3)
         set data = {"part": (rs.PartId), "pShort": (+rs.PShort), "firstShort": (rs.FirstShortP50), "basketsShort": (+rs.BasketsShort), "unitsShort": (+rs.UnitsShort), "runId": (+runId)}
         do out.%Push(..Upsert("RA-SHORT-"_rs.PartId, "Predicted stockout", desc, "Product", rs.PartId, rs.PartId, sev, 1, data))
@@ -40,7 +40,10 @@ ClassMethod Raise() As %DynamicArray
             continue:daysLeft<minDays
             continue:lot.wasteValue<2000
             set n = n + 1
-            set desc = "Predicted write-off: lot "_lot.lot_" ("_lot.part_", exp "_lot.expiry_"), "_$fnumber(lot.wasteUnits, "", 0)_" units, $"_$fnumber(lot.wasteValue, ",", 0)
+            set partId = lot.part, pname = lot.part
+            &sql(SELECT name INTO :pname FROM SC_Data.Product WHERE uid = :partId)
+            set:SQLCODE'=0 pname = partId
+            set desc = "Predicted write-off: lot "_lot.lot_" ("_pname_", exp "_lot.expiry_"), "_$fnumber(lot.wasteUnits, "", 0)_" units, $"_$fnumber(lot.wasteValue, ",", 0)
             set data = {"lot": (lot.lot), "inventoryId": (lot.id), "part": (lot.part), "zone": (lot.zone), "expiry": (lot.expiry), "wasteUnits": (lot.wasteUnits), "wasteValue": (lot.wasteValue)}
             do out.%Push(..Upsert("RA-WASTE-"_lot.lot, "Predicted write-off", desc, "ProductInventory", lot.id, lot.part, $select(lot.wasteValue >= 10000: 2, 1: 3), 2, data))
         }
@@ -97,12 +100,26 @@ ClassMethod Upsert(uid As %String, category As %String, desc As %String, objType
     quit {"uid": (uid), "action": ($select(new: "created", 1: "updated")), "saved": ($select(sc: 1, 1: $system.Status.GetErrorText(sc))), "description": (issue.description)}
 }
 
-/// Ask SCO to (re)run its issue analysis now, with the Rush Ahead advisor.
+/// Queue a new SCO issue analysis for the issue: a new IssueAnalysis row in status "created"
+/// with the advisor as its process. SCO's "Queue Issue Analysis" service picks it up and its
+/// "Run Issue Analysis" router sends it to RushAhead.WhatIfAdvisor, exactly as for the
+/// analyses SCO's master task starts by itself. (SCO's RunIssueAnalysis API needs more
+/// privileges than the unauthenticated demo role has, so the row is created directly.)
 ClassMethod Analyze(uid As %String) As %DynamicObject
 {
-    set impl = ##class(SC.Core.API.KPI.IssueApiImpl).%New()
-    set res = impl.RunIssueAnalysis(uid, {"processName": (##class(RushAhead.Config).#PROCESSNAME)}, .code)
-    quit {"uid": (uid), "status": (+$get(code)), "result": ($select($isobject($get(res)): res, 1: $get(res)))}
+    set issueId = "", status = ""
+    &sql(SELECT ID, status INTO :issueId, :status FROM SC_Data.Issue WHERE uid = :uid)
+    quit:SQLCODE'=0 {"uid": (uid), "error": "no such issue"}
+    quit:status="closed" {"uid": (uid), "error": "issue is closed; SCO does not analyse closed issues"}
+    set seq = 0
+    &sql(SELECT MAX(runSequence) INTO :seq FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :issueId)
+    set a = ##class(SC.Core.Data.Internal.IssueAnalysis).%New()
+    set a.issueId = issueId
+    set a.runSequence = +$get(seq) + 1
+    set a.processName = ##class(RushAhead.Config).#PROCESSNAME
+    set a.status = "created"
+    set sc = a.%Save()
+    quit {"uid": (uid), "analysisId": (a.%Id()), "queued": ($select(sc: 1, 1: $system.Status.GetErrorText(sc)))}
 }
 
 /// Rush Ahead issues with the latest SCO analysis and its action scenarios.

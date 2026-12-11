@@ -13,7 +13,7 @@ let OV = null;          // overview from the API
 let LAST = null;        // last what-if result
 
 async function api(path, opts) {
-  const r = await fetch(API + path, Object.assign({ headers: { "Content-Type": "application/json" } }, opts || {}));
+  const r = await fetch(API + path, Object.assign({ headers: { "Content-Type": "application/json", "X-Rush-Ahead": "1" } }, opts || {}));
   const t = await r.text();
   let j;
   try { j = JSON.parse(t); } catch (e) { throw new Error(r.status + " " + t.slice(0, 200)); }

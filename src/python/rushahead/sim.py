@@ -149,17 +149,20 @@ class Model:
 
     # ----------------------------------------------------------------- inbound
     def arrival_day(self, rec, rng):
+        """Due date plus a slip from the supplier's own history. Exactly one random draw
+        per inbound line in every scenario, so levers never shift the draws of other lines."""
         due = d2o(rec["due"])
-        if rec["id"] in self.expedite:
-            return max(due, self.as_of + 1)
         pool = self.lateness.get(rec["supplier"]) or self.all_lateness
+        u = rng.random()
         if due < self.as_of:
             # already overdue: draw only from the slips at least this large
             need = self.as_of - due
             tail = [x for x in pool if x >= need]
-            slip = rng.choice(tail) if tail else need + 1
+            slip = tail[int(u * len(tail))] if tail else need + 1
         else:
-            slip = rng.choice(pool)
+            slip = pool[int(u * len(pool))]
+        if rec["id"] in self.expedite:
+            return max(due, self.as_of + 1)
         day = due + int(round(slip)) + self.supplier_delay.get(rec["supplier"], 0)
         return max(day, self.as_of + 1)
 

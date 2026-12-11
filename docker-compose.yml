@@ -8,7 +8,7 @@ services:
     image: sco-rush-ahead:latest
     hostname: sco
     ports:
-      - "1980:1972"
+      - "127.0.0.1:1980:1972"
     restart: unless-stopped
 
   webgateway:
@@ -19,7 +19,7 @@ services:
     depends_on:
       - sco
     ports:
-      - "52780:80"
+      - "127.0.0.1:52780:80"
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf

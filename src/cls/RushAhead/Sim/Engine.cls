@@ -180,15 +180,20 @@ g = iris.gref("^RushAhead")
 s = g["snap"]
 snap = json.loads(s) if s else json.loads(iris.cls(__name__).Snapshot())
 runs = 60
-base = sim.simulate(snap, None, runs=runs, keep_daily=False)
+cached = g["base", runs]
+base = json.loads(cached) if cached else sim.simulate(snap, None, runs=runs, keep_daily=False)
 if cat == "Predicted stockout":
     opts = plan.options_for_part(snap, base, oid, runs, 20261211, limit=3)
     prow = next((r for r in base["parts"] if r["part"] == oid), {})
     cause = (prow.get("name", oid) + ": " + str(int(prow.get("onHand", 0))) + " on hand, " + str(int(prow.get("unitsShort", 0)))
              + " units short over the horizon; first short day " + str(prow.get("firstShortP50")) + " (median of " + str(runs) + " runs).")
 elif cat == "Predicted write-off":
-    opts = plan.options_for_waste(snap, base, runs, 20261211) + plan.options_for_humidity(snap, base, runs, 20261211)
     lot = next((l for l in base["lots"] if l["id"] == oid), {})
+    opts = plan.options_for_waste(snap, base, runs, 20261211)
+    # humidity options only when this lot is humidity-sensitive and sits in a damp zone
+    if snap["parts"].get(lot.get("part"), {}).get("humiditySensitive"):
+        opts += [o for o in plan.options_for_humidity(snap, base, runs, 20261211)
+                 if lot.get("zone") in (o["scenario"].get("moveZones") or {}) or lot.get("zone") in (o["scenario"].get("dehumidify") or [])]
     cause = ("Lot " + str(lot.get("lot", oid)) + " (" + str(lot.get("part")) + ", expires " + str(lot.get("expiry")) + ") is projected to lose "
              + str(int(lot.get("wasteUnits", 0))) + " units ($" + str(int(lot.get("wasteValue", 0))) + ") before it can be packed.")
 else:
