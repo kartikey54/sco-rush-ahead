@@ -1,0 +1,5 @@
+ZoneId,Name,DraftFactor,RhLimitPct
+Z-DOCK,Receiving dock,0.7,72
+Z-A,"Aisle A, north wall",0.55,65
+Z-B,"Aisle B, centre racks",0.3,60
+Z-C,Chocolate cool bay,0.2,55

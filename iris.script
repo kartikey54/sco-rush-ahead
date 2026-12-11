@@ -1,0 +1,8 @@
+zn "%SYS"
+do ##class(Security.Users).UnExpireUserPasswords("*")
+set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config" do r.Get("/packages/zpm/latest/installer") do $system.OBJ.LoadStream(r.HttpResponse.Data,"c")
+zpm "enable -map -globally"
+zn "SC"
+zpm "load /home/irisowner/rushahead -v":1:1
+zpm "sco-rush-ahead test -only":1:1
+halt

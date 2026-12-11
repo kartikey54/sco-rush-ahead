@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rush Ahead · CrunchCo holiday rush, played forward</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>Rush Ahead</h1>
+      <p class="sub">CrunchCo's holiday rush, played forward to <b id="horizon">Jan 31</b>. As of <b id="asof">Dec 11</b>. <span id="runs"></span></p>
+    </div>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" id="pdf" href="api/report.pdf" target="_blank" rel="noopener">Print Monday briefing (PDF)</a>
+    <button class="btn ghost" id="refresh" type="button">Refresh forecast</button>
+  </div>
+</header>
+
+<main>
+  <section class="tiles" id="tiles" aria-live="polite"></section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>Do these first</h2>
+      <p>Each action was simulated against the same 60 futures as doing nothing. Ranked by value protected minus cost.</p>
+    </div>
+    <ol class="plan" id="plan"></ol>
+  </section>
+
+  <section class="block whatif">
+    <div class="block-head">
+      <h2>What if…</h2>
+      <p>Pull the levers, run, and see how the next seven weeks change. <span id="scenario-note"></span></p>
+    </div>
+    <div class="whatif-grid">
+      <form id="levers" class="levers" autocomplete="off">
+        <fieldset>
+          <legend>Suppliers slip further</legend>
+          <div id="supplier-levers"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Store demand</legend>
+          <label class="row">Forecast demand <output id="demand-out">100%</output>
+            <input type="range" id="demand" min="60" max="160" step="10" value="100"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Shelf life a part needs to ship</legend>
+          <label class="radio"><input type="radio" name="minlife" value="21" checked> 21 days (today's rule)</label>
+          <label class="radio"><input type="radio" name="minlife" value="14"> 14 days (stores agree)</label>
+        </fieldset>
+        <fieldset>
+          <legend>Weather</legend>
+          <label class="radio"><input type="radio" name="weather" value="forecast" checked> Forecast</label>
+          <label class="radio"><input type="radio" name="weather" value="storm"> Wetter (+15 RH points)</label>
+          <label class="radio"><input type="radio" name="weather" value="dry"> Dry spell</label>
+        </fieldset>
+        <fieldset>
+          <legend>Humidity</legend>
+          <div id="zone-levers"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Expedite inbound</legend>
+          <div id="inbound-levers" class="scroll"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Emergency order</legend>
+          <div class="row3">
+            <select id="eo-part" aria-label="Part"></select>
+            <input id="eo-qty" type="number" min="0" step="50" placeholder="Qty" aria-label="Quantity">
+            <input id="eo-date" type="date" min="2026-12-12" max="2027-01-31" value="2026-12-16" aria-label="Arrives">
+          </div>
+        </fieldset>
+        <div class="lever-actions">
+          <button class="btn" id="run" type="submit">Run 60 futures</button>
+          <button class="btn ghost" id="reset" type="button">Reset</button>
+        </div>
+      </form>
+      <div class="results">
+        <div class="deltas" id="deltas"><p class="muted">Pull a lever and run, or press <b>Try it</b> on an action above.</p></div>
+        <div class="chart-head">
+          <h3>Usable stock, <select id="fan-part" aria-label="Part for the stock chart"></select></h3>
+          <p class="legend"><span class="sw band"></span>10th to 90th percentile <span class="sw mid"></span>median <span class="sw base"></span>doing nothing</p>
+        </div>
+        <svg id="fan" viewBox="0 0 640 230" role="img" aria-label="Projected usable stock"></svg>
+      </div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="block">
+      <div class="block-head"><h2>Parts</h2><p>Chance of running short before Jan 31, and stock that will be written off.</p></div>
+      <table class="grid" id="parts"></table>
+    </div>
+    <div class="block">
+      <div class="block-head"><h2>Humidity ahead</h2><p>Hours per day each zone is over its limit (forecast, then the recorded winter).</p></div>
+      <div id="damp"></div>
+      <p class="muted small" id="weather-src"></p>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>Raised in SCO before it happens</h2>
+      <p>Predicted problems are SCO issues. SCO's issue analysis runs <code>RushAhead.WhatIfAdvisor</code>, which writes each priced option back as an SCO action scenario.</p>
+    </div>
+    <div id="issues" class="issues"></div>
+  </section>
+
+  <section class="block">
+    <div class="block-head"><h2>Store orders most at risk</h2><p>Open orders by chance of missing their committed ship date (or today, if already overdue).</p></div>
+    <table class="grid" id="orders"></table>
+  </section>
+</main>
+<footer class="foot">
+  Rush Ahead for InterSystems Supply Chain Orchestrator · MIT ·
+  <a href="api/overview" target="_blank" rel="noopener">API</a> ·
+  <a href="/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC" target="_blank" rel="noopener">Management Portal</a>
+</footer>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

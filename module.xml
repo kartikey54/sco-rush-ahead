@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="sco-rush-ahead.ZPM">
+    <Module>
+      <Name>sco-rush-ahead</Name>
+      <Version>1.0.0</Version>
+      <Description>Rush Ahead: plays CrunchCo's holiday rush forward to January 31 on InterSystems Supply Chain Orchestrator. Monte Carlo what-if simulator (Embedded Python) for late suppliers, expiring stock and damp spells; predicted-problem SCO issues analysed with priced action scenarios; Business KPIs; IRIS BI dashboard printed to PDF.</Description>
+      <Keywords>supply chain,SCO,simulation,what-if,monte carlo,scenario analysis,embedded python,IRIS BI,PDF</Keywords>
+      <Author>
+        <Person>Kartikey Sharma</Person>
+        <License>MIT</License>
+        <CopyrightDate>2026</CopyrightDate>
+      </Author>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src/cls</SourcesRoot>
+      <Resource Name="RushAhead.PKG"/>
+      <FileCopy Name="src/python/rushahead/" Target="${mgrdir}rushahead/python/rushahead/"/>
+      <FileCopy Name="data/rush-ahead/" Target="${mgrdir}rushahead/data/rush-ahead/"/>
+      <FileCopy Name="src/web/rushahead/" Target="${mgrdir}rushahead/web/"/>
+      <Invoke Class="RushAhead.Setup.Installer" Method="Run" Phase="Activate" When="After">
+        <Arg>${mgrdir}rushahead/</Arg>
+      </Invoke>
+      <UnitTest Name="/tests" Package="RushAhead.Test" Phase="test"/>
+    </Module>
+  </Document>
+</Export>

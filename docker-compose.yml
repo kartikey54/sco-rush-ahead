@@ -1,0 +1,32 @@
+# docker compose up -d --build
+# Page:    http://localhost:52780/rushahead/index.html
+# API:     http://localhost:52780/rushahead/api/overview
+# Portal:  http://localhost:52780/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC  (SuperUser / SYS)
+services:
+  sco:
+    build: .
+    image: sco-rush-ahead:latest
+    hostname: sco
+    ports:
+      - "1980:1972"
+    restart: unless-stopped
+
+  webgateway:
+    build: ./webgateway
+    image: sco-rush-ahead-webgateway:latest
+    init: true
+    hostname: webgateway
+    depends_on:
+      - sco
+    ports:
+      - "52780:80"
+    environment:
+      - ISC_DATA_DIRECTORY=/webgateway-durable
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - webgateway-durable:/webgateway-durable
+    restart: unless-stopped
+
+volumes:
+  webgateway-durable:

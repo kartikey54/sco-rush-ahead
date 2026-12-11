@@ -1,0 +1,7 @@
+SupplierId,ExpediteFeeUSD,EmergencyLeadDays,EmergencyPremiumPct
+SUP-0001,450,4,25
+SUP-0002,380,3,20
+SUP-0003,420,5,25
+SUP-0004,300,4,15
+SUP-0005,250,3,15
+SUP-0006,200,2,10
