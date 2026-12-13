@@ -20,6 +20,12 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/issues/:uid/close" Method="POST" Call="Close"/>
   <Route Url="/refresh" Method="POST" Call="Refresh"/>
   <Route Url="/report.pdf" Method="GET" Call="Report"/>
+  <Route Url="/bi/catalog" Method="GET" Call="BICatalog"/>
+  <Route Url="/bi/reports" Method="GET" Call="BIReports"/>
+  <Route Url="/bi/reports" Method="POST" Call="BISave"/>
+  <Route Url="/bi/reports/:name" Method="GET" Call="BIReport"/>
+  <Route Url="/bi/reports/:name/delete" Method="POST" Call="BIDelete"/>
+  <Route Url="/bi/reports/:name/pdf" Method="GET" Call="BIPdf"/>
 </Routes>
 }
 
@@ -136,6 +142,64 @@ ClassMethod Report() As %Status
     }
     set %response.ContentType = "application/pdf"
     do %response.SetHeader("Content-Disposition", "inline; filename=""rush-ahead-monday-briefing.pdf""")
+    set stream = ##class(%Stream.FileBinary).%New()
+    do stream.LinkToFile(file)
+    do stream.OutputToDevice()
+    kill stream
+    do ##class(%File).Delete(file)
+    quit $$$OK
+}
+
+/// Dashboards and their widgets in the DeepSee Web widget model, for the report designer.
+ClassMethod BICatalog() As %Status
+{
+    do ..WriteLong({"dsw": (##class(RushAhead.BI.DSWReport).HasDSW()), "namespace": ($namespace), "dashboards": (##class(RushAhead.BI.DSWReport).Catalog())}.%ToJSON())
+    quit $$$OK
+}
+
+ClassMethod BIReports() As %Status
+{
+    write ##class(RushAhead.BI.DSWReport).List().%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod BIReport(name As %String) As %Status
+{
+    set def = ##class(RushAhead.BI.DSWReport).Get(name)
+    if '$isobject(def) { set %response.Status = "404 Not Found" write {"error": ("no report "_name)}.%ToJSON() quit $$$OK }
+    write def.%ToJSON()
+    quit $$$OK
+}
+
+/// Body: {"name", "title", "subtitle", "pages": [{"title", "widgets": [{"dashboard", "widget", "size"}]}]}
+ClassMethod BISave() As %Status
+{
+    set err = ##class(RushAhead.BI.DSWReport).Save(..Body())
+    if err '= "" { set %response.Status = "400 Bad Request" write {"error": (err)}.%ToJSON() quit $$$OK }
+    write {"saved": 1}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod BIDelete(name As %String) As %Status
+{
+    set sc = ##class(RushAhead.BI.DSWReport).Delete(name)
+    write {"deleted": ($select(sc: 1, 1: 0))}.%ToJSON()
+    quit $$$OK
+}
+
+/// The report as a PDF file: every page, every widget drawn as its DSW type.
+ClassMethod BIPdf(name As %String) As %Status
+{
+    set file = ##class(%File).TempFilename("pdf")
+    set sc = ##class(RushAhead.BI.DSWReport).Print(name, file)
+    if 'sc {
+        set %response.Status = "404 Not Found"
+        write {"error": ($system.Status.GetErrorText(sc))}.%ToJSON()
+        quit $$$OK
+    }
+    set safe = $translate($zconvert(name, "L"), " /\:*?""<>|", "----------")
+    set %response.ContentType = "application/pdf"
+    do %response.SetHeader("Content-Disposition", "inline; filename="""_safe_".pdf""")
     set stream = ##class(%Stream.FileBinary).%New()
     do stream.LinkToFile(file)
     do stream.OutputToDevice()

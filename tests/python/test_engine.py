@@ -131,3 +131,26 @@ class Pieces(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DSWReportPdf(unittest.TestCase):
+    """PDF reports of DeepSee Web widgets: each DSW widget type is drawn, one PDF page per report page."""
+
+    def test_kinds(self):
+        self.assertEqual(pdf.chart_kind("barChart"), "bar")
+        self.assertEqual(pdf.chart_kind("columnChart"), "column")
+        self.assertEqual(pdf.chart_kind("lineChart"), "line")
+        self.assertEqual(pdf.chart_kind("pieChart"), "pie")
+        self.assertEqual(pdf.chart_kind("pivot"), "table")
+        self.assertEqual(pdf.chart_kind(None), "table")
+
+    def test_pages(self):
+        cols = ["", "Count", "Value"]
+        rows = [["R%d" % i, 10 - i, 100 * i] for i in range(8)]
+        doc = pdf.Doc("t")
+        for title, types in (("One", ["pivot", "barChart", "columnChart"]), ("Two", ["lineChart", "pieChart"])):
+            doc.page_title(title)
+            doc.grid([{"title": t, "type": t, "size": "half" if k else "full", "columns": cols, "rows": rows} for k, t in enumerate(types)])
+        out = doc.render("f")
+        self.assertTrue(out.startswith(b"%PDF-"))
+        self.assertEqual(out.count(b"/Type /Page "), 2)

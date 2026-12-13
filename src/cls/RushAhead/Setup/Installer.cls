@@ -6,6 +6,8 @@
 /// 4. first refresh: humidity forecast, baseline simulation, cubes, SCO issues
 /// 5. SCO production: the what-if advisor process and the 6-hourly refresh service
 /// 6. Business KPIs registered with SCO
+/// 7. IRIS BI and DeepSee Web: Analytics enabled on the namespace web app, BI items compiled,
+///    the "Monday pack" PDF report of DSW widgets saved
 Class RushAhead.Setup.Installer
 {
 
@@ -26,7 +28,7 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         set ^RushAhead("appDir") = appDir
         write "Rush Ahead setup from ", appDir, !
 
-        write "1/6 contest snapshot: "
+        write "1/7 contest snapshot: "
         &sql(SELECT COUNT(*) INTO :n FROM SC_Data.SalesOrder)
         if n < 100 {
             set dir = appDir_"cache/dataset/"
@@ -38,14 +40,14 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
             write "already in SC_Data (", n, " sales orders), not reloaded", !
         }
 
-        write "2/6 own dataset: ", ##class(RushAhead.Setup.Loader).LoadOwn(appDir_"data/rush-ahead/"), !
+        write "2/7 own dataset: ", ##class(RushAhead.Setup.Loader).LoadOwn(appDir_"data/rush-ahead/"), !
 
-        write "3/6 web apps", !
+        write "3/7 web apps", !
         set s = ..WebApps(appDir_"web/")
         write:'s "    ", $system.Status.GetErrorText(s), !
         set:'s sc = $system.Status.AppendStatus(sc, s)
 
-        write "4/6 refresh (weather, baseline simulation, cubes, issues)", !
+        write "4/7 refresh (weather, baseline simulation, cubes, issues)", !
         set r = ##class(RushAhead.Sim.Engine).Refresh(liveWeather)
         if r.skipped '= "" { write "    ", r.skipped, ! } else {
         write "    weather: ", r.weather.%ToJSON(), !
@@ -54,11 +56,17 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         write "    issues: ", r.issues.%Size(), !
         }
 
-        write "5/6 production items", !
+        write "5/7 production items", !
         set s = ..AddProductionItems()
         write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
 
-        write "6/6 KPIs: ", ##class(RushAhead.Setup.KPIs).Install().%ToJSON(), !
+        write "6/7 KPIs: ", ##class(RushAhead.Setup.KPIs).Install().%ToJSON(), !
+        write "7/7 IRIS BI and DeepSee Web", !
+        set s = ..BIAccess()
+        write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
+        set:'s sc = $system.Status.AppendStatus(sc, s)
+        set err = ##class(RushAhead.BI.DSWReport).SeedDefault()
+        write "    report ""Monday pack"": ", $select(err = "": "saved", 1: err), !
         &sql(SELECT COUNT(*) INTO :rows FROM RushAhead_Data.OrderRisk)
         if rows = 0 { $$$ThrowStatus($$$ERROR($$$GeneralError, "no baseline was produced (0 order-risk rows)")) }
         write "Done. Open http://localhost:52780/rushahead/index.html (Docker) or http://<host>:<port>/rushahead/index.html", !
@@ -120,6 +128,40 @@ ClassMethod WebApps(webDir As %String) As %Status
     set props("NameSpace") = ns, props("DispatchClass") = "RushAhead.API.REST", props("Description") = "Rush Ahead REST API"
     set props("AutheEnabled") = 64, props("MatchRoles") = ":"_..#ROLE, props("Enabled") = 1
     set sc = $select(##class(Security.Applications).Exists(..#APIAPP): ##class(Security.Applications).Modify(..#APIAPP, .props), 1: ##class(Security.Applications).Create(..#APIAPP, .props))
+    quit sc
+}
+
+/// Lets IRIS BI open the Monday briefing dashboard: the namespace's default web application
+/// (/csp/sc) gets "Analytics" (DeepSee) enabled, otherwise the dashboard viewer answers
+/// 403 Forbidden; the BI library items are recompiled so the folder items exist; DSW's
+/// MDX2JSON application is pointed at this namespace when it is installed.
+ClassMethod BIAccess() As %Status
+{
+    set ns = $namespace, sc = $$$OK
+    // the pivots and the dashboard are folder items created when RushAhead.BI.Library compiles
+    set s = $system.OBJ.Compile("RushAhead.BI.Library", "ck-d")
+    set:'s sc = $system.Status.AppendStatus(sc, s)
+    new $namespace
+    set $namespace = "%SYS"
+    set app = $zconvert("/csp/"_ns, "L")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Name FROM Security.Applications WHERE NameSpace = ? AND (DispatchClass IS NULL OR DispatchClass = '')", ns)
+    kill apps
+    set apps(app) = ""
+    while rs.%Next() { set:rs.Name'="" apps(rs.Name) = "" }
+    set a = "" for { set a = $order(apps(a)) quit:a=""
+        continue:'##class(Security.Applications).Exists(a)
+        continue:(a = ..#WEBAPP)
+        kill p
+        set s = ##class(Security.Applications).Get(a, .p)
+        continue:'s
+        // DeepSeeEnabled is the "Analytics" checkbox of the web application
+        if 'p("DeepSeeEnabled") {
+            kill q
+            set q("DeepSeeEnabled") = 1
+            set s = ##class(Security.Applications).Modify(a, .q)
+            set:'s sc = $system.Status.AppendStatus(sc, s)
+        }
+    }
     quit sc
 }
 

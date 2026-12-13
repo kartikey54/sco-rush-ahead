@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rush Ahead &#183; PDF reports from DeepSee Web widgets</title>
+<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="report.css?v=1">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <h1>PDF reports from DeepSee Web</h1>
+      <p class="sub">Pick widgets from any dashboard, organise them on one page or several, print to PDF. <a href="index.html">Back to Rush Ahead</a></p>
+    </div>
+  </div>
+  <div class="actions">
+    <select id="saved" aria-label="Saved reports"></select>
+    <button class="btn ghost" id="new" type="button">New report</button>
+    <button class="btn ghost" id="save" type="button">Save</button>
+    <button class="btn ghost" id="print" type="button">Print this view</button>
+    <a class="btn" id="pdf" href="#" target="_blank" rel="noopener">Download PDF</a>
+  </div>
+</header>
+
+<main class="rep">
+  <p class="note" id="dswnote" hidden></p>
+  <aside class="block catalog">
+    <div class="block-head">
+      <h2>Widgets</h2>
+      <p>Every dashboard in namespace <b id="ns">SC</b>, as DeepSee Web shows it. "Add" puts the widget on the selected page.</p>
+    </div>
+    <div id="catalog"></div>
+  </aside>
+
+  <section class="designer">
+    <div class="block meta">
+      <label>Report name <input id="rname" maxlength="80"></label>
+      <label>Title <input id="rtitle" maxlength="120"></label>
+      <label class="wide">Subtitle <input id="rsub" maxlength="240"></label>
+    </div>
+    <div id="pages"></div>
+    <button class="btn ghost" id="addpage" type="button">Add page</button>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="report.js?v=1"></script>
+</body>
+</html>

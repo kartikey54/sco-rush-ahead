@@ -4,6 +4,8 @@ Only what a printed report needs: Helvetica text, filled rectangles and lines,
 automatic page breaks. Output is plain PDF 1.4 that any viewer opens.
 """
 
+import os
+
 PAGE_W, PAGE_H = 612, 792          # US Letter, points
 MARGIN = 40
 INK = (0.11, 0.13, 0.17)
@@ -169,6 +171,182 @@ class Doc:
             self.y -= size + 3
         self.y -= 4
 
+    # ------------------------------------------------- report pages (DSW)
+    def page_title(self, title, subtitle=None):
+        """Start a new report page (unless the current one is still empty) with a title."""
+        if self.ops:
+            self.new_page()
+        self.rect(MARGIN, self.y - 4, 28, 4, ACCENT)
+        self.y -= 24
+        self.text(MARGIN, self.y, fit(title, 18, PAGE_W - 2 * MARGIN, True), 18, True)
+        if subtitle:
+            self.y -= 15
+            self.text(MARGIN, self.y, fit(subtitle, 9.5, PAGE_W - 2 * MARGIN), 9.5, False, MUTED)
+        self.y -= 16
+
+    def grid(self, widgets, gap=14):
+        """Lay widgets out on the page the way they were organised: size "full" takes a row,
+        two "half" widgets share one. Each widget is drawn as its DSW type (chart or table)."""
+        width = PAGE_W - 2 * MARGIN
+        half = (width - gap) / 2
+        i = 0
+        while i < len(widgets):
+            w = widgets[i]
+            pair = w.get("size") == "half" and i + 1 < len(widgets) and widgets[i + 1].get("size") == "half"
+            h = float(w.get("height") or (230 if w.get("size") == "half" else 250))
+            if not pair and w.get("size") != "half" and chart_kind(w.get("type")) == "table":
+                h = min(h, 52 + 13 * (len(w.get("rows") or []) + 1))
+            if not pair and (w.get("error") or w.get("skipped")):
+                h = 44
+            if pair:
+                h = max(h, float(widgets[i + 1].get("height") or 230))
+            if self.y - h < MARGIN + 20:
+                self.new_page()
+            if pair:
+                self.box(MARGIN, self.y, half, h, w)
+                self.box(MARGIN + half + gap, self.y, half, h, widgets[i + 1])
+                i += 2
+            else:
+                self.box(MARGIN, self.y, half if w.get("size") == "half" else width, h, w)
+                i += 1
+            self.y -= h + gap
+
+    def box(self, x, top, w, h, wd):
+        """One widget in a box: title, caption, then its chart or table."""
+        self.line(x, top, x + w, top, INK, 0.8)
+        self.text(x, top - 14, fit(wd.get("title") or wd.get("name") or "", 11, w, True), 11, True)
+        y = top - 26
+        cap = wd.get("caption") or ""
+        if wd.get("totalRows", 0) > len(wd.get("rows") or []):
+            cap = (cap + " (first %d of %d)" % (len(wd["rows"]), wd["totalRows"])).strip()
+        if cap:
+            self.text(x, y, fit(cap, 7.5, w), 7.5, False, MUTED)
+            y -= 12
+        if wd.get("error") or wd.get("skipped"):
+            self.text(x, y - 4, fit(wd.get("error") or wd.get("skipped"), 8, w), 8, False, MUTED)
+            return
+        rows = wd.get("rows") or []
+        cols = wd.get("columns") or [""]
+        if not rows:
+            self.text(x, y - 4, "Nothing to show.", 8, False, MUTED)
+            return
+        kind = chart_kind(wd.get("type"))
+        bottom = top - h
+        money = tuple(i for i, c in enumerate(cols) if "$" in str(c) or "value" in str(c).lower())
+        if kind == "table":
+            self.table(x, y, w, bottom, cols, rows, money)
+        elif kind == "pie":
+            self.pie(x, y, w, bottom, cols, rows, 1 in money)
+        elif kind in ("bar",):
+            self.hbars(x, y, w, bottom, cols, rows, 1 in money)
+        else:
+            self.vchart(x, y, w, bottom, cols, rows, 1 in money, kind)
+
+    def table(self, x, y, w, bottom, cols, rows, money=()):
+        ncol = len(cols) - 1
+        label_w = w * (0.42 if ncol > 1 else 0.6)
+        keep = max(1, min(ncol, int((w - label_w) // 56)))
+        col_w = (w - label_w) / keep
+        self.text(x, y - 8, fit(cols[0], 7.5, label_w - 4), 7.5, True, MUTED)
+        for j in range(keep):
+            self.text_right(x + label_w + (j + 1) * col_w - 2, y - 8, fit(cols[j + 1], 7.5, col_w - 4), 7.5, True, MUTED)
+        y -= 12
+        self.line(x, y, x + w, y)
+        for r in rows:
+            if y - 12 < bottom:
+                break
+            y -= 11
+            self.text(x, y, fit(r[0], 8, label_w - 4), 8)
+            for j in range(keep):
+                v = r[j + 1] if j + 1 < len(r) else ""
+                self.text_right(x + label_w + (j + 1) * col_w - 2, y, fmt(v, (j + 1) in money), 8)
+            y -= 2
+            self.line(x, y, x + w, y, (0.93, 0.93, 0.94), 0.4)
+
+    def hbars(self, x, y, w, bottom, cols, rows, money):
+        self.text(x, y - 8, fit(cols[1] if len(cols) > 1 else "", 7.5, w), 7.5, True, MUTED)
+        y -= 14
+        vals = [_num(r[1] if len(r) > 1 else 0) for r in rows]
+        top = max([abs(v) for v in vals] + [1e-9])
+        label_w = w * 0.38
+        bar_w = w - label_w - 50
+        step = min(16, max(10, (y - bottom) / max(1, len(rows))))
+        for i, r in enumerate(rows):
+            if y - step < bottom:
+                break
+            y -= step
+            self.text(x, y + 1, fit(r[0], 7.5, label_w - 4), 7.5)
+            bw = bar_w * abs(vals[i]) / top
+            self.rect(x + label_w, y, max(bw, 0.5), step * 0.6, ACCENT if i == 0 else ACCENT2)
+            self.text(x + label_w + bw + 4, y + 1, fmt(vals[i], money), 7.5, False, MUTED)
+
+    def vchart(self, x, y, w, bottom, cols, rows, money, kind="column"):
+        """Column, line or area chart of the first measure (DSW columnChart / lineChart / areaChart)."""
+        self.text(x, y - 8, fit(cols[1] if len(cols) > 1 else "", 7.5, w), 7.5, True, MUTED)
+        y -= 14
+        vals = [_num(r[1] if len(r) > 1 else 0) for r in rows]
+        top = max(vals + [1e-9])
+        ax_l, ax_b, ax_t = x + 8, bottom + 22, y - 10
+        ax_r = x + w - 4
+        hgt = max(10, ax_t - ax_b)
+        self.line(ax_l, ax_b, ax_r, ax_b, MUTED, 0.6)
+        self.text(ax_l, ax_t + 2, fmt(top, money), 7, False, MUTED)
+        self.line(ax_l, ax_t, ax_r, ax_t, (0.93, 0.93, 0.94), 0.4)
+        n = len(rows)
+        slot = (ax_r - ax_l) / max(1, n)
+        # drop a prefix every label shares ("Week of ...") so the axis shows what differs
+        labels = [str(r[0]) for r in rows]
+        pre = os.path.commonprefix(labels) if n > 1 else ""
+        pre = pre[:pre.rfind(" ") + 1] if " " in pre else ""
+        if pre:
+            labels = [l[len(pre):] for l in labels]
+            self.text(ax_r - text_width(pre.strip(), 6.5), ax_b - 19, pre.strip(), 6.5, False, MUTED)
+        pts = []
+        for i, r in enumerate(rows):
+            cx = ax_l + slot * (i + 0.5)
+            vh = hgt * max(vals[i], 0) / top
+            pts.append((cx, ax_b + vh))
+            if kind == "column":
+                bw = min(28, slot * 0.7)
+                self.rect(cx - bw / 2, ax_b, bw, max(vh, 0.5), ACCENT if i == 0 else ACCENT2)
+            if n <= 12 or i % max(1, n // 8) == 0:
+                self.text(cx - min(slot, 60) / 2, ax_b - 10, fit(labels[i], 6.5, min(slot, 60) - 2), 6.5, False, MUTED)
+        if kind in ("line", "area") and pts:
+            if kind == "area" and len(pts) > 1:
+                path = "%.2f %.2f m " % (pts[0][0], ax_b) + " ".join("%.2f %.2f l" % p for p in pts) + " %.2f %.2f l h f" % (pts[-1][0], ax_b)
+                self.color((0.85, 0.92, 0.89))
+                self.ops.append(path)
+            self.color(ACCENT2, stroke=True)
+            self.ops.append("1.6 w " + "%.2f %.2f m " % pts[0] + " ".join("%.2f %.2f l" % p for p in pts[1:]) + " S")
+            for p in pts:
+                self.rect(p[0] - 1.6, p[1] - 1.6, 3.2, 3.2, ACCENT2)
+
+    def pie(self, x, y, w, bottom, cols, rows, money):
+        import math
+        vals = [max(_num(r[1] if len(r) > 1 else 0), 0) for r in rows]
+        tot = sum(vals) or 1.0
+        r_ = max(20, min((y - bottom) / 2 - 8, w * 0.22))
+        cx, cy = x + r_ + 6, y - r_ - 8
+        palette = [ACCENT, ACCENT2, (0.72, 0.47, 0.12), (0.35, 0.40, 0.55), (0.55, 0.55, 0.58), (0.80, 0.55, 0.50), (0.45, 0.65, 0.58)]
+        a0 = math.pi / 2
+        ly = y - 10
+        for i, v in enumerate(vals):
+            a1 = a0 - 2 * math.pi * v / tot
+            col = palette[i % len(palette)]
+            segs = max(2, int(abs(a1 - a0) / 0.1))
+            path = "%.2f %.2f m " % (cx, cy)
+            for k in range(segs + 1):
+                a = a0 + (a1 - a0) * k / segs
+                path += "%.2f %.2f l " % (cx + r_ * math.cos(a), cy + r_ * math.sin(a))
+            self.color(col)
+            self.ops.append(path + "h f")
+            a0 = a1
+            if ly - 10 > bottom:
+                lx = cx + r_ + 16
+                self.rect(lx, ly, 7, 7, col)
+                self.text(lx + 11, ly, fit("%s  %s (%d%%)" % (r_label(rows[i]), fmt(v, money), round(100 * v / tot)), 7.5, x + w - lx - 12), 7.5)
+                ly -= 11
+
     # ---------------------------------------------------------------- output
     def render(self, footer=None):
         objs = []
@@ -221,3 +399,29 @@ def fmt(v, money=False):
     if abs(f - round(f)) < 1e-9:
         return format(int(round(f)), ",")
     return format(round(f, 1), ",")
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def r_label(row):
+    return str(row[0]) if row else ""
+
+
+# DSW widget types (lower-case IRIS BI subtypes, as DeepSeeWeb's widget-type.service maps them)
+_KINDS = {
+    "barchart": "bar", "barchartstacked": "bar", "hilowchart": "bar",
+    "columnchart": "column", "columnchartstacked": "column", "columnchart3d": "column", "combochart": "column",
+    "linechart": "line", "linechartmarkers": "line", "timechart": "line",
+    "areachart": "area",
+    "piechart": "pie", "donutchart": "pie", "donutchart3d": "pie", "piechart3d": "pie",
+}
+
+
+def chart_kind(dsw_type):
+    """Map a DSW widget type to what the PDF draws: bar, column, line, area, pie or table."""
+    return _KINDS.get(str(dsw_type or "").lower().replace("_", ""), "table")

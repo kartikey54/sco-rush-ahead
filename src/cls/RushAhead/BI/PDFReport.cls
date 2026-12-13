@@ -33,7 +33,7 @@ ClassMethod WidgetData(w As %DeepSee.Dashboard.Widget, maxRows As %Integer) As %
     set pivot = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem(w.dataSource, .sc)
     set:$isobject(pivot) o.caption = pivot.description
     // a pivot in manual (MDX) mode keeps its query in .mdx; otherwise IRIS BI builds it
-    set mdx = $select($isobject(pivot) && pivot.manualMode && (pivot.mdx '= ""): pivot.mdx, 1: ##class(%DeepSee.Utils).%GetMDXFromPivot(w.dataSource, .sc, 0))
+    set mdx = $select($isobject(pivot) && pivot.manualMode && (pivot.userMDX '= ""): pivot.userMDX, $isobject(pivot) && pivot.manualMode && (pivot.mdx '= ""): pivot.mdx, 1: ##class(%DeepSee.Utils).%GetMDXFromPivot(w.dataSource, .sc, 0))
     set:'$data(sc) sc = $$$OK
     if 'sc || (mdx = "") { set o.error = $system.Status.GetErrorText(sc) quit o }
     set o.mdx = mdx
