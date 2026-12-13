@@ -44,3 +44,14 @@ main.rep { max-width: 1400px; grid-template-columns: 330px 1fr; align-items: sta
   .cell { break-inside: avoid; border-color: #ddd; }
   .cell iframe { height: 340px; }
 }
+
+/* "Print this view" first lays the pages out at paper width on screen, so DSW redraws each
+   widget at the size it will print, then opens the print dialog */
+body.printing { background: #fff; }
+body.printing .top, body.printing .catalog, body.printing .meta, body.printing #addpage, body.printing .pw,
+body.printing .page-head, body.printing .note { display: none !important; }
+body.printing main.rep { display: block; max-width: 7.4in; padding: 0; margin: 0 auto; }
+body.printing .page { border: 0; padding: 0 0 24px; box-shadow: none !important; }
+body.printing .ptitle { display: block; font-size: 20px; margin: 0 0 8px; }
+body.printing .rtitle { display: block; color: var(--muted); margin: 0 0 10px; }
+body.printing .cell iframe { height: 340px; }

@@ -146,7 +146,12 @@ document.addEventListener("input", (e) => {
 
 $("#addpage").addEventListener("click", () => { REP.pages.push({ title: "", widgets: [] }); SEL = REP.pages.length - 1; touch(); renderPages(); });
 $("#new").addEventListener("click", () => { REP = { name: "", title: "", subtitle: "", pages: [{ title: "", widgets: [] }] }; SEL = 0; DIRTY = true; renderPages(); $("#rname").focus(); });
-$("#print").addEventListener("click", () => window.print());
+$("#print").addEventListener("click", () => {
+  document.body.classList.add("printing");
+  window.scrollTo(0, 0);
+  setTimeout(() => window.print(), 2500);   // DSW widgets redraw at paper width first
+});
+window.addEventListener("afterprint", () => document.body.classList.remove("printing"));
 $("#save").addEventListener("click", save);
 $("#saved").addEventListener("change", (e) => load(e.target.value));
 $("#pdf").addEventListener("click", (e) => { if (DIRTY || !REP.name) { e.preventDefault(); toast("Save the report first, then download the PDF."); } });
