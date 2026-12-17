@@ -1,4 +1,4 @@
-/// PDF reports organised from DeepSee Web widgets (Ideas Portal DPI-I-282), and IRIS BI access
+/// PDF reports organised from DeepSee Web widgets on the Rush Ahead report page, and IRIS BI access
 /// for the Monday briefing dashboard (Open Exchange review, 2026-12-12).
 Class RushAhead.Test.DSWReport Extends %UnitTest.TestCase
 {
@@ -34,6 +34,7 @@ Method TestPivotsRunTheirQuery()
     do $$$AssertTrue(dash.snapTo, "dashboard uses the snap grid, so widgets get their places")
     for i = 1:1:dash.widgets.Count() {
         set w = dash.widgets.GetAt(i)
+        continue:w.type="portlet"
         set mdx = ""
         set sc = ##class(MDX2JSON.Dashboard).GetMdx(w.dataSource, .mdx)
         do $$$AssertTrue(mdx [ " ON 1", w.name_": DSW runs "_mdx)

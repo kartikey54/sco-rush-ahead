@@ -1,6 +1,6 @@
 # Rush Ahead: CrunchCo's holiday rush, played forward
 
-**TL;DR** Rush Ahead tells Sam, the CrunchCo warehouse manager, what will go wrong between today (Friday Dec 11, 2026) and January 31 **before it happens**, and what each fix is worth. It plays the warehouse forward day by day 200 times on InterSystems Supply Chain Orchestrator (SCO) data: suppliers slip the way their own history says they do, lots age and are written off when they get too close to expiry, damp spells from the live humidity forecast eat the shelf life of cookies in drafty zones, and store orders and the demand plan pull baskets out. Predicted stockouts, write-offs and damp spells are raised as **SCO issues**, and SCO's own issue analysis runs a Rush Ahead process that re-simulates every option (expedite this shipment, emergency order, move lots, dehumidify, shorter shelf-life rule) and writes them back as **SCO action scenarios** with cost impact, time impact and a recommendation. Sam can also pull the levers himself on a what-if page, and organise DeepSee Web widgets into a PDF report. `docker compose up -d --build`, then open http://localhost:52780/rushahead/index.html.
+**TL;DR** Rush Ahead tells Sam, the CrunchCo warehouse manager, what will go wrong between today (Friday Dec 11, 2026) and January 31 **before it happens**, and what each fix is worth. It plays the warehouse forward day by day 200 times on InterSystems Supply Chain Orchestrator (SCO) data: suppliers slip the way their own history says they do, lots age and are written off when they get too close to expiry, damp spells from the live humidity forecast eat the shelf life of cookies in drafty zones, and store orders and the demand plan pull baskets out. Predicted stockouts, write-offs and damp spells are raised as **SCO issues**, and SCO's own issue analysis runs a Rush Ahead process that re-simulates every option (expedite this shipment, emergency order, move lots, dehumidify, shorter shelf-life rule) and writes them back as **SCO action scenarios** with cost impact, time impact and a recommendation. Sam can also pull the levers himself on a what-if page, and print the briefing from inside DeepSee Web: a DSW addon puts the dashboard's widgets on lists and saves them as a PDF report ([Ideas Portal DPI-I-282](#pdf-reports-inside-deepsee-web-ideas-portal-dpi-i-282)). `docker compose up -d --build`, then open http://localhost:52780/rushahead/index.html.
 
 ![Rush Ahead](docs/media/rush-ahead.png)
 
@@ -27,7 +27,7 @@ cd sco-rush-ahead
 docker compose up -d --build
 ```
 
-The build starts from `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`, installs IPM, then installs this module with IPM, which downloads and loads the CrunchCo snapshot into the SCO data model, loads the Rush Ahead dataset, adds the advisor process and the refresh service to the SCO production, pulls the humidity forecast, runs the baseline simulation (200 runs), builds two cubes, raises the SCO issues, registers four Business KPIs, installs DeepSee Web, enables Analytics on `/csp/sc`, saves the "Monday pack" PDF report and runs the unit tests. The first build takes about 5 minutes. If the dataset download fails or no baseline is produced, the build stops with the reason.
+The build starts from `containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3`, installs IPM, then installs this module with IPM, which downloads and loads the CrunchCo snapshot into the SCO data model, loads the Rush Ahead dataset, adds the advisor process and the refresh service to the SCO production, pulls the humidity forecast, runs the baseline simulation (200 runs), builds two cubes, raises the SCO issues, registers four Business KPIs, installs DeepSee Web and the `reportPages` addon into it, enables Analytics on `/csp/sc`, saves the "Monday pack" PDF report and runs the unit tests. The first build takes about 5 minutes. If the dataset download fails or no baseline is produced, the build stops with the reason.
 
 Then open:
 
@@ -36,14 +36,15 @@ Then open:
 | Rush Ahead page | http://localhost:52780/rushahead/index.html |
 | Monday briefing PDF (IRIS BI dashboard printed) | http://localhost:52780/rushahead/api/report.pdf |
 | API, everything the page shows | http://localhost:52780/rushahead/api/overview |
-| PDF reports from DeepSee Web widgets | http://localhost:52780/rushahead/report.html |
+| PDF report inside DeepSee Web (DPI-I-282): bottom widget of the dashboard, **Save PDF** | http://localhost:52780/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS) |
+| Report page outside DeepSee Web (older) | http://localhost:52780/rushahead/report.html |
 | IRIS BI dashboard | http://localhost:52780/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS) |
 | Same dashboard in DeepSee Web | http://localhost:52780/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS, namespace SC) |
 | Management Portal | http://localhost:52780/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC (SuperUser / SYS) |
 
 Ports 52780 (web) and 1980 (superserver) are used so Rush Ahead can run next to another SCO container on the default 52773; both are bound to 127.0.0.1. The page and API are open without a login (demo); the Management Portal needs SuperUser / SYS. Stop with `docker compose down`.
 
-Run the unit tests (23 IRIS tests, 102 assertions):
+Run the unit tests (26 IRIS tests, 118 assertions):
 
 ```bash
 docker compose exec sco iris session IRIS -U SC '##class(%IPM.Main).Shell("sco-rush-ahead test -only")'
@@ -76,7 +77,7 @@ Numbers below are from a build on Dec 11; the humidity part uses the live foreca
 3. **Press "Try it"** on the emergency order. Sixty futures run in about a second: 30 fewer late store orders, and the chocolate stock chart no longer hits zero. Then pull your own levers: a supplier three days slower, 120% demand, a wetter week.
 4. **Check "Raised in SCO before it happens".** Eight SCO issues were opened by the simulation (three predicted stockouts, three predicted write-offs, two damp spells). Each was analysed by SCO's issue analysis with the Rush Ahead advisor: the Santas issue shows option 0 "do nothing", four priced options, and option 1 (the emergency order) recommended.
 5. **Print the Monday briefing** for the floor: headline numbers, the top actions, then the IRIS BI dashboard's five widgets.
-6. **Make your own report**: open "PDF reports from DSW widgets", add widgets from any dashboard, arrange them on pages, save, download the PDF.
+6. **Take it to the stand-up**: "PDF report in DeepSee Web" opens the Monday briefing in DSW. In its bottom widget, "PDF report", put the widgets on lists and press **Save PDF**.
 
 ![What-if](docs/media/whatif.png)
 
@@ -159,11 +160,41 @@ Scenario levers: `supplierDelay` `{"SUP-0001": 3}`, `expedite` `[inbound id]`, `
 
 Every POST needs the header `X-Rush-Ahead: 1` (the page sends it; it stops other web pages from driving the API). Example: `curl -s -X POST localhost:52780/rushahead/api/whatif -H 'X-Rush-Ahead: 1' -H 'Content-Type: application/json' -d '{"scenario":{"supplierDelay":{"SUP-0001":5}}}'`
 
-## PDF reports from DeepSee Web widgets
+## PDF reports inside DeepSee Web (Ideas Portal DPI-I-282)
 
-Rush Ahead installs [DeepSee Web](https://openexchange.intersystems.com/package/DeepSeeWeb) (IPM dependency `dsw`, which brings MDX2JSON) and adds a report page of its own next to it. This page is a Rush Ahead page that embeds DeepSee Web widgets; it is not a feature of DeepSee Web itself, so it is not claimed as an implementation of an Ideas Portal idea.
+The Community Opportunity idea [DPI-I-282 "PDF reports for IRIS BI"](https://ideas.intersystems.com/ideas/DPI-I-282) says:
 
-1. Open **http://localhost:52780/rushahead/report.html** (also linked from the Rush Ahead page: "PDF reports from DSW widgets").
+> Would be great to have a feature in IRIS BI (DeepSee Web) to organize widgets on a list or several, and then print this view in a PDF file. Export integration must be carried out exclusively within the DeepSeeWeb ecosystem.
+
+Rush Ahead implements it as a **DeepSee Web addon**, `reportPages`. Addons are DSW's own extension point: every `.js` file in the `addons` folder of the `/dsw` web application becomes a widget type, here `DSW.Addons.reportPages`. The addon runs inside the DeepSee Web dashboard as one of its widgets. Nothing is drawn on the server and no library is added: the addon writes the PDF file in the browser.
+
+![The report addon on the Monday briefing in DeepSee Web](docs/media/dsw-report.png)
+
+What Sam does on Monday:
+
+1. Opens the Monday briefing **in DeepSee Web**: http://localhost:52780/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS in the Docker demo).
+2. The bottom widget, **PDF report**, shows the other widgets of the dashboard on lists. The module installs one arrangement, the "Monday pack": list *Orders at risk* (orders at risk by store, what stops orders from shipping, when the late orders are due) and list *Stock* (parts that run short, stock that will be written off).
+3. He organises them: **+ List** adds a list, each list has a title, the arrows set the order, every widget is **Full width** or **Half width** (two half-width widgets share a row), a widget moves to another list from its drop-down, and the cross takes it off the report (it waits under "Not in the report"). Paper is A4 or Letter, portrait or landscape. DeepSee Web keeps the arrangement with its other widget settings for the dashboard.
+4. He presses **Save PDF**. Each list starts a new page. Charts are printed as DeepSee Web draws them on the screen at that moment, so filters and drill-downs are in; pivot tables are printed as text tables (a full-width table goes on over as many pages as it needs); every page has the list title, the report and dashboard titles, the date and the page number.
+
+That is the pack Sam takes to the 8:30 stand-up and sends to purchasing and to store managers who have no SCO login: page 1 says which store orders are at risk and what blocks them, page 2 says which parts run short and what will be written off. Sample from the build: [docs/media/monday-pack.pdf](docs/media/monday-pack.pdf).
+
+It works on any dashboard, not only this one: add a widget of type portlet `DSW.Addons.reportPages` (in DeepSee Web's widget editor or in the dashboard definition). Without a default arrangement all widgets start on one list. A default can be given in the widget property `Data` as JSON, as `RushAhead.BI.Library` does: `{"title": "Monday pack", "lists": [{"title": "Orders at risk", "widgets": ["ordersByStore", {"name": "blockers", "size": "half"}]}]}`.
+
+| What | Where |
+|---|---|
+| Addon source (TypeScript, an Angular component that extends DSW's `BaseWidget`, like DSW's own addons) | `src/dsw-addon/reportPages.ts` |
+| Built file, made with DSW's own addon build (`npm run build:addons`) | `src/dsw-addon/dist/reportPages.js`; `scripts/build_dsw_addon.sh` rebuilds it, and the build workflow checks that the committed file is that build |
+| Install into DeepSee Web | `RushAhead.Setup.Installer:InstallDSWAddon` copies the file into `/dsw/addons/` and creates the portlet class with MDX2JSON's generator |
+| Tests | `RushAhead.Test.DSWAddon` (IRIS), and `tests/e2e/dsw-report.mjs` in the [build workflow](https://github.com/kartikey54/sco-rush-ahead/actions/workflows/build.yml): a real browser signs in to DeepSee Web, checks the lists, saves the PDF, moves a widget to a new list, saves again, reloads; the PDF files are then read back with poppler (pages, text, pictures) |
+
+Limits: the addon prints the widgets of the dashboard it sits on; charts go in as pictures; a widget that is neither a chart nor a pivot table is printed as its text; characters outside Windows-1252 print as "?" (the PDF uses the standard Helvetica fonts).
+
+## Report page outside DeepSee Web (older)
+
+Version 1.1 added a report page of its own next to [DeepSee Web](https://openexchange.intersystems.com/package/DeepSeeWeb) (IPM dependency `dsw`, which brings MDX2JSON). It is a Rush Ahead page that embeds DeepSee Web widgets, not a feature of DeepSee Web, so it is not the implementation of the idea; the addon above is. It is kept because it can mix widgets from several dashboards and print on the server.
+
+1. Open **http://localhost:52780/rushahead/report.html** (also linked from the Rush Ahead page: "Report page").
 2. The left column lists every dashboard in the namespace with its widgets in the DSW widget model (name, title, DSW widget type). Pick widgets from any of them with **Add**.
 3. Organise them: one page or several, page titles, order (up/down), **Full** or **Half** width, move a widget to another page. Each page shows the widgets live, drawn by DeepSee Web itself (`/dsw/index.html#/SC/<dashboard>?widget=<name>`, the DSW share URL). Sign in to DSW once in the same browser (SuperUser / SYS in the Docker demo); the page tells you if you have not.
 4. **Save** the report, then either **Print this view** (the browser prints one sheet per page, with the live DSW widgets) or **Download PDF**: the server prints the same pages to a PDF file, drawing each widget as its DSW type (bar, column, line, area or pie chart, or pivot table) from the same query DSW runs for it (`MDX2JSON.Dashboard:GetMdx`). No third-party library: the PDF writer is `src/python/rushahead/pdf.py`.
@@ -197,7 +228,7 @@ The installer enables **Analytics** on the namespace's web application `/csp/sc`
 | Docker Container Usage | `Dockerfile`, `docker-compose.yml`; `docker compose up -d --build` | + |
 | IPM Package Deployment | `module.xml`; `zpm "install sco-rush-ahead"` | + |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | | |
+| Implement an InterSystems Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282) (Community Opportunity), implemented inside DeepSee Web as the DSW addon `DSW.Addons.reportPages` (`src/dsw-addon/`): on the dashboard in DSW it puts the widgets on one list or several and saves that view as a PDF file. See [PDF reports inside DeepSee Web](#pdf-reports-inside-deepsee-web-ideas-portal-dpi-i-282); try it at `/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard`, widget "PDF report", **Save PDF**. Checked in a browser on every push by the [build workflow](https://github.com/kartikey54/sco-rush-ahead/actions/workflows/build.yml) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | Completed 2026-12-17 ([contest survey](https://forms.cloud.microsoft/r/AGuRKF5Jpn)), signed as Kartikey Sharma for all three of my entries | + |
 | First Article on Developer Community | | |

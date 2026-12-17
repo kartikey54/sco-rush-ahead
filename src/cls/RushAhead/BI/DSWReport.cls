@@ -1,5 +1,5 @@
-/// PDF reports built from DeepSee Web (DSW) widgets: Ideas Portal DPI-I-282
-/// "organize widgets on a list or several, and then print this view in a PDF file".
+/// PDF reports built from DeepSee Web (DSW) widgets on a Rush Ahead page, outside DeepSee Web.
+/// (Ideas Portal DPI-I-282 asks for this inside DeepSee Web: that is the addon in src/dsw-addon.)
 ///
 /// A report is a list of pages; each page holds widgets picked from any IRIS BI / DSW dashboard
 /// in the namespace, in the order and size (full or half width) the user chose on
@@ -32,6 +32,7 @@ ClassMethod Catalog() As %DynamicArray
         set o = {"dashboard": (n), "title": ($select(d.title '= "": d.title, 1: d.name)), "folder": (d.folderName), "dswUrl": (..DSWUrl(n)), "widgets": []}
         for i = 1:1:d.widgets.Count() {
             set w = d.widgets.GetAt(i)
+            continue:w.type="portlet"
             do o.widgets.%Push({"index": (i - 1), "name": (w.name), "title": ($select(w.title '= "": w.title, 1: w.name)), "type": (..DSWType(w)), "dataSource": (w.dataSource), "dswUrl": (..DSWUrl(n, $select(w.name '= "": w.name, 1: i - 1)))})
         }
         do out.%Push(o)

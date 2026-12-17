@@ -1,0 +1,91 @@
+# Clean build on a fresh x86-64 runner: the Docker image (IPM install of the module into SCO),
+# the IRIS unit tests, the Rush Ahead API, and the DeepSee Web addon "reportPages" (Ideas Portal
+# DPI-I-282) driven in a real browser: lists, Save PDF, the PDF read back with poppler.
+name: build
+on:
+  push:
+    branches: [main, dsw-addon]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  addon:
+    name: DSW addon builds from source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rebuild the addon with DeepSee Web's own addon build and compare with the committed file
+        run: |
+          cp src/dsw-addon/dist/reportPages.js /tmp/committed.js
+          scripts/build_dsw_addon.sh "$RUNNER_TEMP/work"
+          diff /tmp/committed.js src/dsw-addon/dist/reportPages.js && echo "committed addon file = build from source"
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      API: http://localhost:52780/rushahead/api
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (the SCO image is large)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af >/dev/null
+          df -h /
+      - name: Build (installs the module with IPM into SCO)
+        run: docker compose build --progress=plain sco webgateway > build.log 2>&1 || (tail -100 build.log; exit 1)
+      - name: Install log
+        run: |
+          grep -E "^#[0-9]+ [0-9.]+ ([0-9]/7|    |Done\.|Setup failed|\[SC\|sco-rush-ahead\])" build.log || true
+          grep -q "Activate SUCCESS" build.log
+          ! grep -q "Setup failed" build.log
+          grep -q "DeepSee Web addon reportPages: installed" build.log
+      - name: Start SCO and the web gateway
+        run: |
+          docker compose up -d sco webgateway
+          for i in $(seq 1 60); do curl -sf $API/health && break; sleep 5; done
+          echo
+      - name: IRIS unit tests (IPM, in the running container)
+        run: |
+          docker compose exec -T sco iris session IRIS -U SC '##class(%IPM.Main).Shell("sco-rush-ahead test -only")' 2>&1 | tee tests.log | tail -40
+          grep -q "All PASSED" tests.log
+          grep -qE "Methods: [0-9]+ total, [0-9]+ passed, 0 failed" tests.log
+          grep -qE "Assertions: [0-9]+ total, [0-9]+ passed, 0 failed" tests.log
+      - name: Smoke test, page and API
+        run: |
+          curl -sf http://localhost:52780/rushahead/index.html | grep -q "Rush Ahead"
+          curl -sf $API/overview | head -c 300; echo
+          curl -sf -o report.pdf $API/report.pdf && head -c 5 report.pdf | grep -q "%PDF-"
+      - name: DeepSee Web serves the addon
+        run: |
+          curl -sf -u SuperUser:SYS http://localhost:52780/MDX2JSON/Addons | tee addons.json; echo
+          grep -q 'reportPages.js' addons.json
+          curl -sf -u SuperUser:SYS http://localhost:52780/dsw/addons/reportPages.js | cmp - src/dsw-addon/dist/reportPages.js
+      - name: PDF report inside DeepSee Web (DPI-I-282), in a browser
+        run: |
+          cd tests/e2e
+          npm init -y >/dev/null && npm i playwright >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+          node dsw-report.mjs http://localhost:52780 out
+      - name: The PDF files open in another PDF reader (poppler)
+        run: |
+          sudo apt-get install -y poppler-utils >/dev/null
+          cd tests/e2e/out
+          for f in monday-pack three-lists three-lists-all; do pdfinfo $f.pdf | grep -E "Title|Pages|Page size"; pdftoppm -r 70 -png $f.pdf $f; done
+          pdftotext -layout monday-pack.pdf - | tee monday-pack.txt | head -60
+          grep -q "Hilltop General Store" monday-pack.txt
+          grep -q "Page 2 of 2" monday-pack.txt
+          test "$(pdfinfo monday-pack.pdf | awk '/^Pages/{print $2}')" = 2
+          test "$(pdfimages -list monday-pack.pdf | grep -c jpeg)" = 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dsw-report
+          path: |
+            tests/e2e/out
+            build.log
+            tests.log
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=200 sco

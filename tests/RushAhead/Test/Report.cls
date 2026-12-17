@@ -1,4 +1,4 @@
-/// The IRIS BI dashboard prints to PDF (Ideas Portal DPI-I-282).
+/// The IRIS BI dashboard prints to PDF on the server.
 Class RushAhead.Test.Report Extends %UnitTest.TestCase
 {
 
@@ -6,7 +6,7 @@ Method TestDashboardData()
 {
     set d = ##class(RushAhead.BI.PDFReport).DashboardData("Rush Ahead/Monday briefing.dashboard")
     do $$$AssertEquals(d.error, "", "dashboard opens")
-    do $$$AssertEquals(d.widgets.%Size(), 5, "five widgets")
+    do $$$AssertEquals(d.widgets.%Size(), 5, "five widgets with a query (the DSW report addon is skipped)")
     set it = d.widgets.%GetIterator()
     while it.%GetNext(, .w) {
         do $$$AssertTrue((w.error = "") && (w.rows.%Size() > 0), w.title_": "_w.rows.%Size()_" rows "_w.error)
