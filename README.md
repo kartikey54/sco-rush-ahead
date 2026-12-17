@@ -202,7 +202,7 @@ The installer enables **Analytics** on the namespace's web application `/csp/sc`
 | Complete the Survey | | |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
-| Video | | |
+| Video | [Rush Ahead demo on YouTube](https://youtu.be/AFEvYLM-O1E) (Sam's Monday morning in the running app) | + |
 
 ## Also by the author
 
