@@ -269,13 +269,8 @@ class PdfFile {
   template: '<div class="dsw-rp"></div>',
   styles: [`
     .dsw-rp {
-      position: absolute;
-      left: 0;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      overflow: auto;
-      padding: 8px 10px;
+      width: 100%;
+      padding: 4px 0 0 0;
       box-sizing: border-box;
       font-size: 13px;
       line-height: 1.3;
@@ -296,14 +291,29 @@ class PdfFile {
       margin-bottom: 8px;
     }
 
-    .dsw-rp input[type=text], .dsw-rp select, .dsw-rp button {
+    div.dsw-rp input[type=text], div.dsw-rp select, div.dsw-rp button {
       font: inherit;
-      height: 26px;
-      padding: 0 6px;
+      width: auto !important;
+      min-width: 0;
+      max-width: 100%;
+      height: 26px !important;
+      margin: 0 !important;
+      padding: 0 6px !important;
       border: 1px solid rgba(128, 128, 128, 0.55);
       border-radius: 3px;
-      background: transparent;
+      background-color: transparent;
       color: inherit;
+      flex: 0 0 auto;
+    }
+
+    div.dsw-rp input.dsw-rp-title {
+      flex: 1 1 160px;
+      min-width: 120px;
+      font-weight: 600;
+    }
+
+    div.dsw-rp .dsw-rp-head input[type=text] {
+      flex: 1 1 100px;
     }
 
     .dsw-rp select option {
@@ -319,18 +329,12 @@ class PdfFile {
       cursor: default;
     }
 
-    .dsw-rp button.dsw-rp-main {
-      background: #2a6fdb;
+    div.dsw-rp button.dsw-rp-main {
+      background-color: #2a6fdb;
       border-color: #2a6fdb;
       color: #fff;
       font-weight: 600;
-      padding: 0 12px;
-    }
-
-    .dsw-rp-title {
-      flex: 1 1 160px;
-      min-width: 120px;
-      font-weight: 600;
+      padding: 0 12px !important;
     }
 
     .dsw-rp-lists {
@@ -352,10 +356,6 @@ class PdfFile {
       margin-bottom: 4px;
     }
 
-    .dsw-rp-head input {
-      flex: 1 1 100px;
-    }
-
     .dsw-rp-item {
       flex-wrap: nowrap;
       padding: 3px 0;
@@ -375,9 +375,9 @@ class PdfFile {
       font-size: 11px;
     }
 
-    .dsw-rp-item button {
+    div.dsw-rp .dsw-rp-item button {
       min-width: 26px;
-      padding: 0 4px;
+      padding: 0 4px !important;
     }
 
     .dsw-rp-empty, .dsw-rp-hint, .dsw-rp-status {
@@ -404,6 +404,13 @@ export class ReportPages extends BaseWidget implements OnInit, AfterViewInit, On
 
   ngOnInit() {
     super.ngOnInit();
+    // Fill the widget under its header and scroll inside
+    const host = this.el.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.flex = '1 1 auto';
+    host.style.minHeight = '0';
+    host.style.width = '100%';
+    host.style.overflow = 'auto';
     this.report = this.loadReport();
   }
 
