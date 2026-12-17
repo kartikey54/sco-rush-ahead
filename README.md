@@ -1,6 +1,6 @@
 # Rush Ahead: CrunchCo's holiday rush, played forward
 
-**TL;DR** Rush Ahead tells Sam, the CrunchCo warehouse manager, what will go wrong between today (Friday Dec 11, 2026) and January 31 **before it happens**, and what each fix is worth. It plays the warehouse forward day by day 200 times on InterSystems Supply Chain Orchestrator (SCO) data: suppliers slip the way their own history says they do, lots age and are written off when they get too close to expiry, damp spells from the live humidity forecast eat the shelf life of cookies in drafty zones, and store orders and the demand plan pull baskets out. Predicted stockouts, write-offs and damp spells are raised as **SCO issues**, and SCO's own issue analysis runs a Rush Ahead process that re-simulates every option (expedite this shipment, emergency order, move lots, dehumidify, shorter shelf-life rule) and writes them back as **SCO action scenarios** with cost impact, time impact and a recommendation. Sam can also pull the levers himself on a what-if page, and organise DeepSee Web widgets into a PDF report (Ideas Portal DPI-I-282). `docker compose up -d --build`, then open http://localhost:52780/rushahead/index.html.
+**TL;DR** Rush Ahead tells Sam, the CrunchCo warehouse manager, what will go wrong between today (Friday Dec 11, 2026) and January 31 **before it happens**, and what each fix is worth. It plays the warehouse forward day by day 200 times on InterSystems Supply Chain Orchestrator (SCO) data: suppliers slip the way their own history says they do, lots age and are written off when they get too close to expiry, damp spells from the live humidity forecast eat the shelf life of cookies in drafty zones, and store orders and the demand plan pull baskets out. Predicted stockouts, write-offs and damp spells are raised as **SCO issues**, and SCO's own issue analysis runs a Rush Ahead process that re-simulates every option (expedite this shipment, emergency order, move lots, dehumidify, shorter shelf-life rule) and writes them back as **SCO action scenarios** with cost impact, time impact and a recommendation. Sam can also pull the levers himself on a what-if page, and organise DeepSee Web widgets into a PDF report. `docker compose up -d --build`, then open http://localhost:52780/rushahead/index.html.
 
 ![Rush Ahead](docs/media/rush-ahead.png)
 
@@ -36,7 +36,7 @@ Then open:
 | Rush Ahead page | http://localhost:52780/rushahead/index.html |
 | Monday briefing PDF (IRIS BI dashboard printed) | http://localhost:52780/rushahead/api/report.pdf |
 | API, everything the page shows | http://localhost:52780/rushahead/api/overview |
-| PDF reports from DeepSee Web widgets (DPI-I-282) | http://localhost:52780/rushahead/report.html |
+| PDF reports from DeepSee Web widgets | http://localhost:52780/rushahead/report.html |
 | IRIS BI dashboard | http://localhost:52780/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS) |
 | Same dashboard in DeepSee Web | http://localhost:52780/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard (SuperUser / SYS, namespace SC) |
 | Management Portal | http://localhost:52780/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC (SuperUser / SYS) |
@@ -159,9 +159,9 @@ Scenario levers: `supplierDelay` `{"SUP-0001": 3}`, `expedite` `[inbound id]`, `
 
 Every POST needs the header `X-Rush-Ahead: 1` (the page sends it; it stops other web pages from driving the API). Example: `curl -s -X POST localhost:52780/rushahead/api/whatif -H 'X-Rush-Ahead: 1' -H 'Content-Type: application/json' -d '{"scenario":{"supplierDelay":{"SUP-0001":5}}}'`
 
-## PDF reports from DeepSee Web widgets (Ideas Portal DPI-I-282)
+## PDF reports from DeepSee Web widgets
 
-The Community Opportunity idea [PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282) asks for "a feature in IRIS BI (DeepSee Web) to organize widgets on a list or several, and then print this view in a PDF file". Rush Ahead installs [DeepSee Web](https://openexchange.intersystems.com/package/DeepSeeWeb) (IPM dependency `dsw`, which brings MDX2JSON) and adds the missing piece:
+Rush Ahead installs [DeepSee Web](https://openexchange.intersystems.com/package/DeepSeeWeb) (IPM dependency `dsw`, which brings MDX2JSON) and adds a report page of its own next to it. This page is a Rush Ahead page that embeds DeepSee Web widgets; it is not a feature of DeepSee Web itself, so it is not claimed as an implementation of an Ideas Portal idea.
 
 1. Open **http://localhost:52780/rushahead/report.html** (also linked from the Rush Ahead page: "PDF reports from DSW widgets").
 2. The left column lists every dashboard in the namespace with its widgets in the DSW widget model (name, title, DSW widget type). Pick widgets from any of them with **Add**.
@@ -197,7 +197,7 @@ The installer enables **Analytics** on the namespace's web application `/csp/sc`
 | Docker Container Usage | `Dockerfile`, `docker-compose.yml`; `docker compose up -d --build` | + |
 | IPM Package Deployment | `module.xml`; `zpm "install sco-rush-ahead"` | + |
 | Online Demo | | |
-| Implement an InterSystems Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/rushahead/report.html` organises DeepSee Web widgets from any dashboard on one page or several and prints them (live DSW view or server PDF, `RushAhead.BI.DSWReport`) | + |
+| Implement an InterSystems Community Idea | | |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | Completed 2026-12-17 ([contest survey](https://forms.cloud.microsoft/r/AGuRKF5Jpn)), signed as Kartikey Sharma for all three of my entries | + |
 | First Article on Developer Community | | |
