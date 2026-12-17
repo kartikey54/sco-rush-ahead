@@ -7,6 +7,7 @@
 /// 5. SCO production: the what-if advisor process and the 6-hourly refresh service
 /// 6. Business KPIs registered with SCO
 /// 7. IRIS BI and DeepSee Web: Analytics enabled on the namespace web app, BI items compiled,
+///    the DeepSee Web addon "reportPages" installed into /dsw/addons (PDF reports inside DSW),
 ///    the "Monday pack" PDF report of DSW widgets saved
 Class RushAhead.Setup.Installer
 {
@@ -64,6 +65,9 @@ ClassMethod Run(appDir As %String, liveWeather As %Boolean = 1) As %Status
         write "7/7 IRIS BI and DeepSee Web", !
         set s = ..BIAccess()
         write "    ", $select(s: "ok", 1: $system.Status.GetErrorText(s)), !
+        set:'s sc = $system.Status.AppendStatus(sc, s)
+        set s = ..InstallDSWAddon(appDir)
+        write "    DeepSee Web addon reportPages: ", $select(s: "installed", 1: $system.Status.GetErrorText(s)), !
         set:'s sc = $system.Status.AppendStatus(sc, s)
         set err = ##class(RushAhead.BI.DSWReport).SeedDefault()
         write "    report ""Monday pack"": ", $select(err = "": "saved", 1: err), !
@@ -163,6 +167,47 @@ ClassMethod BIAccess() As %Status
         }
     }
     quit sc
+}
+
+/// Name of the DeepSee Web addon (file reportPages.js, portlet DSW.Addons.reportPages).
+Parameter DSWADDON = "reportPages";
+
+/// Folder "addons" of the DeepSee Web web application (/dsw), "" when DSW is not installed.
+ClassMethod DSWAddonsDir() As %String
+{
+    new $namespace
+    set $namespace = "%SYS"
+    quit:'##class(Security.Applications).Exists("/dsw") ""
+    kill p
+    set s = ##class(Security.Applications).Get("/dsw", .p)
+    quit:'s ""
+    quit:$get(p("Path"))="" ""
+    quit ##class(%File).SubDirectoryName(##class(%File).NormalizeDirectory(p("Path")), "addons", 1)
+}
+
+/// Installs the DeepSee Web addon "reportPages" (PDF reports inside DSW, Ideas Portal DPI-I-282):
+/// copies the built file into the addons folder of the /dsw web application, where DSW loads
+/// every .js file as a widget type, and creates its portlet class DSW.Addons.reportPages with
+/// MDX2JSON's own generator (the same call DSW makes when it starts).
+ClassMethod InstallDSWAddon(dir As %String) As %Status
+{
+    set file = ..#DSWADDON_".js"
+    set src = ##class(%File).NormalizeFilename("dsw-addon/"_file, dir)
+    quit:'##class(%File).Exists(src) $$$ERROR($$$GeneralError, "addon file not found: "_src)
+    set target = ..DSWAddonsDir()
+    quit:target="" $$$ERROR($$$GeneralError, "DeepSee Web (/dsw) is not installed")
+    if '##class(%File).DirectoryExists(target) {
+        quit:'##class(%File).CreateDirectoryChain(target) $$$ERROR($$$GeneralError, "cannot create "_target)
+    }
+    quit:'##class(%File).CopyFile(src, target_file, 1) $$$ERROR($$$GeneralError, "cannot copy "_file_" to "_target)
+    set class = "DSW.Addons."_..#DSWADDON
+    if '##class(%Dictionary.CompiledClass).%ExistsId(class) {
+        set sc = ##class(MDX2JSON.Utils).CreateAddonClass(class)
+        quit:'sc sc
+        set sc = $system.OBJ.Compile(class, "cuk-d")
+        quit:'sc sc
+    }
+    quit $$$OK
 }
 
 /// Adds the advisor process and the refresh service to the running SCO production.

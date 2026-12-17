@@ -2,7 +2,8 @@
 /// printed table with a bar for its first measure, in dashboard order, on as many pages
 /// as needed. Works for any dashboard in any namespace with cube-based pivot widgets:
 ///   do ##class(RushAhead.BI.PDFReport).PrintDashboard("Rush Ahead/Monday briefing.dashboard", "/tmp/monday.pdf")
-/// Implements the InterSystems Ideas Portal idea DPI-I-282 "PDF reports for IRIS BI".
+/// A server-side print of the dashboard. (The implementation of Ideas Portal DPI-I-282 is the
+/// DeepSee Web addon in src/dsw-addon, not this class.)
 /// No third-party library: the PDF is written by python/rushahead/pdf.py.
 Class RushAhead.BI.PDFReport
 {
@@ -18,6 +19,8 @@ ClassMethod DashboardData(dashboard As %String, maxRows As %Integer = 15) As %Dy
     kill order
     for i = 1:1:dash.widgets.Count() {
         set w = dash.widgets.GetAt(i)
+        // portlets (the DeepSee Web report addon) have no query to print
+        continue:w.type="portlet"
         set order(+w.homeRowL, +w.homeColL, i) = w
     }
     set r = "" for { set r = $order(order(r)) quit:r=""  set c = "" for { set c = $order(order(r, c)) quit:c=""  set i = "" for { set i = $order(order(r, c, i), 1, w) quit:i=""

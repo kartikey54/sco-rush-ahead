@@ -23,6 +23,7 @@
       <FileCopy Name="src/python/rushahead/" Target="${mgrdir}rushahead/python/rushahead/"/>
       <FileCopy Name="data/rush-ahead/" Target="${mgrdir}rushahead/data/rush-ahead/"/>
       <FileCopy Name="src/web/rushahead/" Target="${mgrdir}rushahead/web/"/>
+      <FileCopy Name="src/dsw-addon/dist/" Target="${mgrdir}rushahead/dsw-addon/"/>
       <Invoke Class="RushAhead.Setup.Installer" Method="Run" Phase="Activate" When="After">
         <Arg>${mgrdir}rushahead/</Arg>
       </Invoke>
