@@ -213,6 +213,8 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
         this.report = { title: '', paper: 'a4', landscape: false, lists: [] };
         this.status = '';
         this.busy = false;
+        // True while the lists are the automatic ones (nothing saved, no default, no change by the user)
+        this.auto = false;
     }
     static { this.AddonInfo = {
         // Version of addon system, should be specified manually as number, not reference
@@ -235,7 +237,7 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
         this.render();
         // The dashboard fills its widget list while widgets are created: draw again when all are there
         setTimeout(() => {
-            this.report = this.clean(this.report);
+            this.report = this.auto ? this.clean(undefined, true) : this.clean(this.report);
             this.render();
         }, 800);
     }
@@ -309,7 +311,7 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
                 }
                 i += row.length;
                 const w = blocks[i - 1].size === 'half' ? (width - gap) / 2 : width;
-                const need = Math.max(...row.map(b => this.blockHeight(b, w, bottom - top, row.length > 1 || b.size === 'half')));
+                const need = Math.max(...row.map(b => this.blockHeight(b, w, bottom - top)));
                 if (y + Math.min(need, 150) > bottom || (y + need > bottom && y > top && need <= bottom - top)) {
                     newPage(true);
                 }
@@ -325,7 +327,7 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
                         used = 0;
                     }
                     else {
-                        used = Math.max(used, this.drawBlock(pdf, row[c], x, y, w, bottom - y));
+                        used = Math.max(used, this.drawBlock(pdf, row[c], x, y, w, bottom - y, bottom - top));
                     }
                 }
                 y += used + (used ? 18 : 0);
@@ -372,11 +374,12 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
     /**
      * Height a widget needs on the page
      */
-    blockHeight(b, w, pageSpace, single) {
+    blockHeight(b, w, pageSpace) {
         const c = b.capture;
         const head = 18;
         if (c.kind === 'picture') {
-            return head + Math.min(w * c.height / c.width, pageSpace * (single ? 0.5 : 0.62));
+            // A picture takes at most 62% of the page height
+            return head + Math.min(w * c.height / c.width, pageSpace * 0.62);
         }
         if (c.kind === 'table') {
             return head + (c.head.length + c.body.length) * 13 + 4;
@@ -390,14 +393,14 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
     /**
      * Draws a widget in the space given, returns the height used
      */
-    drawBlock(pdf, b, x, y, w, space) {
+    drawBlock(pdf, b, x, y, w, space, pageSpace) {
         const c = b.capture;
         const head = 18;
         this.drawTitle(pdf, b.title, x, y, w);
         if (c.kind === 'picture') {
             let pw = w;
             let ph = w * c.height / c.width;
-            const max = Math.max(60, space - head);
+            const max = Math.max(60, Math.min(space - head, pageSpace * 0.62));
             if (ph > max) {
                 ph = max;
                 pw = ph * c.width / c.height;
@@ -748,6 +751,7 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
                 raw = undefined;
             }
         }
+        this.auto = !raw;
         return this.clean(raw, true);
     }
     /**
@@ -784,6 +788,7 @@ let ReportPages = class ReportPages extends base_widget_class_1.BaseWidget {
         return r;
     }
     saveReport() {
+        this.auto = false;
         try {
             const all = this.ss.getWidgetsSettings(this.widget.dashboard) || {};
             if (!all[this.widget.name]) {
