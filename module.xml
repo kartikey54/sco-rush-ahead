@@ -3,7 +3,7 @@
   <Document name="sco-rush-ahead.ZPM">
     <Module>
       <Name>sco-rush-ahead</Name>
-      <Version>1.2.0</Version>
+      <Version>1.2.1</Version>
       <Description>Rush Ahead: plays CrunchCo's holiday rush forward to January 31 on InterSystems Supply Chain Orchestrator. Monte Carlo what-if simulator (Embedded Python) for late suppliers, expiring stock and damp spells; predicted-problem SCO issues analysed with priced action scenarios; Business KPIs; IRIS BI dashboard printed to PDF; a DeepSee Web addon that puts dashboard widgets on lists and saves them as a PDF report (Ideas Portal DPI-I-282).</Description>
       <Keywords>supply chain,SCO,simulation,what-if,monte carlo,scenario analysis,embedded python,IRIS BI,DeepSee Web,DSW,PDF</Keywords>
       <Author>

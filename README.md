@@ -227,7 +227,7 @@ The installer enables **Analytics** on the namespace's web application `/csp/sc`
 | Embedded Python | `src/python/rushahead/` run inside IRIS by `RushAhead.Sim.Engine` (Monte Carlo simulation, option planner, weather ingest), `RushAhead.Setup.Loader`, `RushAhead.BI.PDFReport.Render`, `RushAhead.BI.DSWReport.Render` | + |
 | Docker Container Usage | `Dockerfile`, `docker-compose.yml`; `docker compose up -d --build` | + |
 | IPM Package Deployment | `module.xml`; `zpm "install sco-rush-ahead"` | + |
-| Online Demo | | |
+| Online Demo | https://sco-rush-ahead.developer.iris-cloud.app/rushahead/index.html (no login needed) | + |
 | Implement an InterSystems Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282) (Community Opportunity), implemented inside DeepSee Web as the DSW addon `DSW.Addons.reportPages` (`src/dsw-addon/`): on the dashboard in DSW it puts the widgets on one list or several and saves that view as a PDF file. See [PDF reports inside DeepSee Web](#pdf-reports-inside-deepsee-web-ideas-portal-dpi-i-282); try it at `/dsw/index.html#/SC/Rush%20Ahead/Monday%20briefing.dashboard`, widget "PDF report", **Save PDF**. Checked in a browser on every push by the [build workflow](https://github.com/kartikey54/sco-rush-ahead/actions/workflows/build.yml) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
 | Complete the Survey | Completed 2026-12-17 ([contest survey](https://forms.cloud.microsoft/r/AGuRKF5Jpn)), signed as Kartikey Sharma for all three of my entries | + |
