@@ -199,7 +199,7 @@ The installer enables **Analytics** on the namespace's web application `/csp/sc`
 | Online Demo | | |
 | Implement an InterSystems Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/rushahead/report.html` organises DeepSee Web widgets from any dashboard on one page or several and prints them (live DSW view or server PDF, `RushAhead.BI.DSWReport`) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
-| Complete the Survey | | |
+| Complete the Survey | Completed 2026-12-17 ([contest survey](https://forms.cloud.microsoft/r/AGuRKF5Jpn)), signed as Kartikey Sharma for all three of my entries | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
 | Video | [Rush Ahead demo on YouTube](https://youtu.be/AFEvYLM-O1E) (Sam's Monday morning in the running app) | + |
